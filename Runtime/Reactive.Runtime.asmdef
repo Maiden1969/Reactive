@@ -1,4 +1,3 @@
 {
-  "name": "Reactive.Runtime",
-  "references": ["UniTask"]
+  "name": "Reactive.Runtime"
 }

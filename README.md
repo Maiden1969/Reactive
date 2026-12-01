@@ -4,21 +4,23 @@ Reactive adds change tracking to ordinary C# fields in Unity. Mark a field with 
 
 ## Install
 
-Reactive targets Unity 6.0 and depends on UniTask and Unity's Mono.Cecil package.
+Reactive targets Unity 6.0. In Play mode, deferred watchers flush at the end of the Unity PlayerLoop's `PostLateUpdate` phase. In Edit mode, they flush during the editor update.
 
-To install from OpenUPM, add a scoped registry under **Edit → Project Settings → Package Manager**.
+To install this source checkout, open **Window → Package Manager**, choose **Install package from disk**, and select this package's `package.json`. Package Manager resolves the Unity dependencies from the manifest.
+
+Add a reference to `Reactive.Runtime` in any custom `.asmdef` that uses Reactive or accesses Reactive fields.
+
+To install from OpenUPM, add this scoped registry under **Edit → Project Settings → Package Manager**.
 
 | Setting | Value |
 | --- | --- |
 | Name | OpenUPM |
 | URL | `https://package.openupm.com` |
-| Scopes | `com.poi.reactive` and `com.cysharp.unitask` |
+| Scopes | `com.poi.reactive` |
 
-In **Window → Package Manager**, choose **Install package by name** and enter `com.poi.reactive`. The first version is `0.1.0`.
+In **Window → Package Manager**, choose **Install package by name** and enter `com.poi.reactive`.
 
-To try a local copy, configure the `com.cysharp.unitask` scope, then choose **Install package from disk** and select this package's `package.json`. Use the `Reactive.Runtime` assembly reference in any custom `.asmdef` that uses Reactive or accesses Reactive fields.
-
-With the same UniTask scope configured, you can also select **Install package from git URL** and enter `https://github.com/Maiden1969/Reactive.git#v0.1.0`.
+To install from GitHub, choose **Install package from git URL** and enter `https://github.com/Maiden1969/Reactive.git#v0.1.1`.
 
 ## Watch an expression
 

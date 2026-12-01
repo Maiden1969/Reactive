@@ -1,12 +1,15 @@
 using System;
 using System.Collections.Generic;
-using Cysharp.Threading.Tasks;
 using UnityEngine;
+using UnityEngine.LowLevel;
+using UnityEngine.PlayerLoop;
 
 namespace Reactive.Runtime
 {
     public static partial class ReactiveAPI
     {
+        private struct DeferredEffectFlush { }
+
         private static HashSet<ReactiveDependency> collector;
         private static readonly HashSet<Effect> pending = new();
         private static readonly List<Effect> batch = new();
@@ -19,6 +22,29 @@ namespace Reactive.Runtime
             ClearPending();
             collector = null;
             ReactiveFields.Reset();
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterAssembliesLoaded)]
+        private static void InstallPlayerLoop()
+        {
+            var loop = PlayerLoop.GetCurrentPlayerLoop();
+            var systems = loop.subSystemList ?? Array.Empty<PlayerLoopSystem>();
+            int index = Array.FindIndex(systems, system => system.type == typeof(PostLateUpdate));
+            if (index < 0)
+                throw new InvalidOperationException("Reactive requires the PostLateUpdate phase in the Unity PlayerLoop.");
+
+            var postLateUpdate = systems[index].subSystemList ?? Array.Empty<PlayerLoopSystem>();
+            if (Array.Exists(postLateUpdate, system => system.type == typeof(DeferredEffectFlush)))
+                return;
+
+            Array.Resize(ref postLateUpdate, postLateUpdate.Length + 1);
+            postLateUpdate[postLateUpdate.Length - 1] = new PlayerLoopSystem
+            {
+                type = typeof(DeferredEffectFlush),
+                updateDelegate = FlushScheduledEffects
+            };
+            systems[index].subSystemList = postLateUpdate;
+            PlayerLoop.SetPlayerLoop(loop);
         }
 
         internal static void ClearPending()
@@ -46,16 +72,19 @@ namespace Reactive.Runtime
                 }
 
                 UnityEditor.EditorApplication.update += OnEditorUpdate;
-                return;
             }
 #endif
-            FlushAtFrameEnd(playSession).Forget();
         }
 
-        private static async UniTask FlushAtFrameEnd(uint session)
+        private static void FlushScheduledEffects()
         {
-            await UniTask.Yield(PlayerLoopTiming.LastPostLateUpdate);
-            Flush(session);
+            if (!flushScheduled)
+                return;
+#if UNITY_EDITOR
+            if (!Application.isPlaying)
+                return;
+#endif
+            Flush(playSession);
         }
 
         private static void Flush(uint session)

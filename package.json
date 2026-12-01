@@ -1,7 +1,7 @@
 {
   "name": "com.poi.reactive",
   "displayName": "Reactive",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "unity": "6000.0",
   "description": "Reactive fields, watchers, and computed values for Unity using compile-time IL weaving.",
   "license": "MIT",
@@ -10,7 +10,6 @@
     "url": "https://github.com/Maiden1969/Reactive.git"
   },
   "dependencies": {
-    "com.cysharp.unitask": "2.5.11",
     "com.unity.nuget.mono-cecil": "1.11.5",
     "com.unity.modules.uielements": "1.0.0"
   }
