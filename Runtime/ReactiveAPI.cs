@@ -1,0 +1,148 @@
+using System;
+using System.Collections.Generic;
+using Cysharp.Threading.Tasks;
+using UnityEngine;
+
+namespace Reactive.Runtime
+{
+    public static partial class ReactiveAPI
+    {
+        private static HashSet<ReactiveDependency> collector;
+        private static readonly HashSet<Effect> pending = new();
+        private static readonly List<Effect> batch = new();
+        private static bool flushScheduled;
+        private static uint playSession;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void Reset()
+        {
+            ClearPending();
+            collector = null;
+            ReactiveFields.Reset();
+        }
+
+        internal static void ClearPending()
+        {
+            playSession++;
+            pending.Clear();
+            batch.Clear();
+            flushScheduled = false;
+        }
+
+        internal static void Schedule(Effect effect)
+        {
+            if (!pending.Add(effect) || flushScheduled)
+                return;
+
+            flushScheduled = true;
+#if UNITY_EDITOR
+            if (!Application.isPlaying)
+            {
+                uint session = playSession;
+                void OnEditorUpdate()
+                {
+                    UnityEditor.EditorApplication.update -= OnEditorUpdate;
+                    Flush(session);
+                }
+
+                UnityEditor.EditorApplication.update += OnEditorUpdate;
+                return;
+            }
+#endif
+            FlushAtFrameEnd(playSession).Forget();
+        }
+
+        private static async UniTask FlushAtFrameEnd(uint session)
+        {
+            await UniTask.Yield(PlayerLoopTiming.LastPostLateUpdate);
+            Flush(session);
+        }
+
+        private static void Flush(uint session)
+        {
+            if (session != playSession)
+                return;
+
+            flushScheduled = false;
+            batch.AddRange(pending);
+            try
+            {
+                foreach (var effect in batch)
+                {
+                    // A watcher still waiting in this batch already sees the latest writes.
+                    pending.Remove(effect);
+                    try
+                    {
+                        effect.Call();
+                    }
+                    catch (Exception error)
+                    {
+                        Debug.LogException(error);
+                    }
+                }
+            }
+            finally
+            {
+                batch.Clear();
+            }
+        }
+
+        internal static bool IsCollecting => collector != null;
+
+        internal static void Track(ReactiveDependency dependency) => collector?.Add(dependency);
+
+        private static HashSet<ReactiveDependency> CollectDependencies(Action action, bool logExceptions)
+        {
+            var dependencies = new HashSet<ReactiveDependency>();
+            var previous = collector;
+            collector = dependencies;
+            try
+            {
+                action();
+            }
+            catch (Exception error) when (logExceptions)
+            {
+                Debug.LogException(error);
+            }
+            finally
+            {
+                collector = previous;
+            }
+
+            return dependencies;
+        }
+
+        private static void InvokeUntracked<T>(Action<T, T> action, T oldValue, T newValue)
+        {
+            var previous = collector;
+            collector = null;
+            try
+            {
+                action(oldValue, newValue);
+            }
+            finally
+            {
+                collector = previous;
+            }
+        }
+
+        internal static (HashSet<ReactiveDependency>, T) CollectDependencies<T>(Func<T> source)
+        {
+            T value = default;
+            var dependencies = CollectDependencies(() => { value = source(); }, false);
+            return (dependencies, value);
+        }
+
+        internal static void UpdateDependencies(Effect effect, HashSet<ReactiveDependency> previous,
+            HashSet<ReactiveDependency> current)
+        {
+            foreach (var dependency in previous)
+                if (!current.Contains(dependency))
+                    dependency.RemoveEffect(effect);
+
+            foreach (var dependency in current)
+                if (!previous.Contains(dependency))
+                    dependency.AddEffect(effect);
+        }
+    }
+}

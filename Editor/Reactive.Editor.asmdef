@@ -1,0 +1,5 @@
+{
+    "name": "Reactive.Editor",
+    "references": ["Reactive.Runtime"],
+    "includePlatforms": ["Editor"]
+}
