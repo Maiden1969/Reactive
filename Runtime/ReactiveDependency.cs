@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Reactive.Runtime
 {
-    internal sealed class ReactiveDependency
+    internal class ReactiveDependency
     {
         private readonly List<Effect> effects = new();
         private List<WeakReference<Effect>> invalidators;
@@ -26,6 +26,7 @@ namespace Reactive.Runtime
 #endif
         public void AddEffect(Effect effect)
         {
+            OnSubscribed();
             if (effect.IsComputedInvalidator)
                 (invalidators ??= new List<WeakReference<Effect>>()).Add(new WeakReference<Effect>(effect));
             else
@@ -43,10 +44,18 @@ namespace Reactive.Runtime
                 effects.Remove(effect);
 #if UNITY_EDITOR
             ReactiveGraphDebug.Changed();
+#endif
             if (effects.Count == 0 && !(invalidators?.Count > 0))
+            {
+#if UNITY_EDITOR
                 Validation = null;
 #endif
+                OnEmpty();
+            }
         }
+
+        protected virtual void OnSubscribed() { }
+        protected virtual void OnEmpty() { }
 
         public void Trigger()
         {

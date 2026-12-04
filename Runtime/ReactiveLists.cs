@@ -4,20 +4,9 @@ using System.Runtime.CompilerServices;
 
 namespace Reactive.Runtime
 {
-    internal static class ReactiveEquality<T>
-    {
-        private static readonly bool listField = typeof(T).IsGenericType &&
-            (typeof(T).GetGenericTypeDefinition() == typeof(List<>) ||
-             typeof(T).GetGenericTypeDefinition() == typeof(IList<>));
-
-        internal static bool Same(T previous, T current) => listField
-            ? ReferenceEquals(previous, current)
-            : EqualityComparer<T>.Default.Equals(previous, current);
-    }
-
     // Entry points used by woven collection calls. Keys use object identity, including through aliases.
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public static class ReactiveLists
+    public static partial class ReactiveLists
     {
         private class State
         {
@@ -25,7 +14,7 @@ namespace Reactive.Runtime
             internal readonly ReactiveDependency Count = new();
             internal long Version;
 #if UNITY_EDITOR
-            internal virtual bool ReadChanges(out bool resized) { resized = false; return false; }
+            internal virtual bool ReadChanges(ref List<ReactiveDependency> changed, out bool resized) { resized = false; return false; }
 #endif
         }
 
@@ -34,22 +23,23 @@ namespace Reactive.Runtime
 
         public static void Register<T>(IList<T> list)
         {
-            if (list != null) lists.GetValue(list, _ => new ListState<T>());
+            if (list != null) lists.GetValue(list, key => new ListState<T>((IList<T>)key));
         }
 
         private enum Edit { Add, Insert, Remove, RemoveAt, Set, Clear }
 
-        private sealed class ListState<T> : State
+        private sealed partial class ListState<T> : State
         {
+            private readonly IList<T> source;
+            internal ListState(IList<T> source) => this.source = source;
+
 #if UNITY_EDITOR
-            private IList<T> source;
             private List<T> snapshot;
 
-            internal void Observe(IList<T> list)
+            internal void Observe()
             {
                 if (snapshot != null) return;
-                source = list;
-                snapshot = new List<T>(list);
+                snapshot = new List<T>(source);
             }
 
             internal void Record(Edit edit, int index, T item)
@@ -79,7 +69,7 @@ namespace Reactive.Runtime
                 snapshot.AddRange(source);
             }
 
-            internal override bool ReadChanges(out bool resized)
+            internal override bool ReadChanges(ref List<ReactiveDependency> changed, out bool resized)
             {
                 resized = snapshot != null && snapshot.Count != source.Count;
                 if (snapshot == null) return false;
@@ -89,6 +79,7 @@ namespace Reactive.Runtime
                     while (i < snapshot.Count && EqualityComparer<T>.Default.Equals(snapshot[i], source[i])) i++;
                     if (i == snapshot.Count) return false;
                 }
+                CollectRange(0, ref changed);
                 Resnapshot();
                 Version++;
                 return true;
@@ -101,12 +92,12 @@ namespace Reactive.Runtime
         {
             Register(list);
             if (list != null && ReactiveAPI.IsCollecting && lists.TryGetValue(list, out var state))
-                (state as ListState<T>)?.Observe(list);
+                (state as ListState<T>)?.Observe();
         }
 
         internal static ReactiveDependency CheckSerialized(object list, ref List<ReactiveDependency> changed)
         {
-            if (list == null || !lists.TryGetValue(list, out var state) || !state.ReadChanges(out bool resized))
+            if (list == null || !lists.TryGetValue(list, out var state) || !state.ReadChanges(ref changed, out bool resized))
                 return null;
             if (resized) (changed ??= new List<ReactiveDependency>()).Add(state.Count);
             return state.Content;
@@ -131,14 +122,19 @@ namespace Reactive.Runtime
         {
             if (!lists.TryGetValue(list, out var state)) return;
             state.Version++;
+            var typed = state as ListState<T>;
+            List<ReactiveDependency> positions = null;
+            typed?.CollectEdit(edit, index, ref positions);
 #if UNITY_EDITOR
-            (state as ListState<T>)?.Record(edit, index, item);
+            typed?.Record(edit, index, item);
 #endif
             ReactiveAPI.BeginComputedInvalidation();
             try
             {
                 if (edit != Edit.Set) state.Count.Trigger();
                 state.Content.Trigger();
+                if (positions != null)
+                    foreach (var dependency in positions) dependency.Trigger();
             }
             finally
             {
@@ -154,7 +150,7 @@ namespace Reactive.Runtime
 
         public static T ListItem<T>(List<T> list, int index)
         {
-            TrackVersion(list);
+            TrackIndex<T>(list, index);
             return list[index];
         }
 
@@ -212,7 +208,7 @@ namespace Reactive.Runtime
 
         public static T IListItem<T>(IList<T> list, int index)
         {
-            TrackVersion(list);
+            TrackIndex<T>(list, index);
             return list[index];
         }
 

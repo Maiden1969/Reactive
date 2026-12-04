@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.1]
+
+- Track indexed list reads by position, including shifts and Inspector changes.
+
 ## [0.3.0]
 
 - Allow `[Reactive]` on field-like C# events to observe subscription changes.
