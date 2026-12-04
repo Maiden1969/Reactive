@@ -17,16 +17,40 @@ namespace Reactive.Runtime
             return false;
         }
 
-        public static T ReadComputed<T>(object owner, string field, Func<T> compute)
+        // A woven getter always binds the same method for a given owner and field.
+        public static bool TryReadBoundComputed<T>(object owner, string field, out T value)
+        {
+            if (computed.TryGetValue(owner, out var fields) && fields.TryGetValue(field, out var entry))
+            {
+                var cached = (ComputedVar<T>)entry;
+                if (cached.TryRead(out value)) return true;
+                if (cached.BoundGetter != null)
+                {
+                    value = cached.Read(cached.BoundGetter, field);
+                    return true;
+                }
+            }
+
+            value = default;
+            return false;
+        }
+
+        public static T ReadBoundComputed<T>(object owner, string field, Func<T> compute) =>
+            GetComputed(owner, field, compute).Read(compute, field);
+
+        public static T ReadComputed<T>(object owner, string field, Func<T> compute) =>
+            GetComputed<T>(owner, field, null).Read(compute, field);
+
+        private static ComputedVar<T> GetComputed<T>(object owner, string field, Func<T> boundGetter)
         {
             var fields = computed.GetOrCreateValue(owner);
             if (!fields.TryGetValue(field, out var entry))
             {
-                entry = new ComputedVar<T>();
+                entry = new ComputedVar<T>(boundGetter);
                 fields.Add(field, entry);
             }
 
-            return ((ComputedVar<T>)entry).Read(compute, field);
+            return (ComputedVar<T>)entry;
         }
 
         private static void ResetComputed() => computed = new();

@@ -20,6 +20,7 @@ namespace Reactive.Runtime
         {
             if (ReactiveAPI.IsCollecting)
             {
+                legacyTracking = true;
                 var dependency = GetDependency(owner, field);
                 if (dependency.Validation == null && (owner is Object || owner.GetType().IsSerializable))
                 {

@@ -19,6 +19,7 @@ namespace Reactive.Runtime
         }
 
         private static ConditionalWeakTable<object, State> lists = new();
+        private static List<ReactiveDependency> sparePositions;
         internal static void Reset() => lists = new();
 
         public static void Register<T>(IList<T> list)
@@ -124,21 +125,33 @@ namespace Reactive.Runtime
             state.Version++;
             var typed = state as ListState<T>;
             List<ReactiveDependency> positions = null;
-            typed?.CollectEdit(edit, index, ref positions);
-#if UNITY_EDITOR
-            typed?.Record(edit, index, item);
-#endif
-            ReactiveAPI.BeginComputedInvalidation();
             try
             {
-                if (edit != Edit.Set) state.Count.Trigger();
-                state.Content.Trigger();
-                if (positions != null)
-                    foreach (var dependency in positions) dependency.Trigger();
+                var position = typed?.CollectEdit(edit, index, ref positions);
+#if UNITY_EDITOR
+                typed?.Record(edit, index, item);
+#endif
+                ReactiveAPI.BeginComputedInvalidation();
+                try
+                {
+                    if (edit != Edit.Set) state.Count.Trigger();
+                    state.Content.Trigger();
+                    position?.Trigger();
+                    if (positions != null)
+                        foreach (var dependency in positions) dependency.Trigger();
+                }
+                finally
+                {
+                    ReactiveAPI.EndComputedInvalidation();
+                }
             }
             finally
             {
-                ReactiveAPI.EndComputedInvalidation();
+                if (positions != null && positions.Capacity <= 256)
+                {
+                    positions.Clear();
+                    sparePositions = positions;
+                }
             }
         }
 

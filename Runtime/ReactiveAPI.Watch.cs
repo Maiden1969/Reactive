@@ -15,9 +15,7 @@ namespace Reactive.Runtime
             e = new Effect(() =>
             {
                 var current = CollectDependencies(func, false);
-                if (dependencies == null) return;
-                UpdateDependencies(e, dependencies, current);
-                dependencies = current;
+                UpdateDependencies(e, ref dependencies, current);
             }, isDeferred);
 
             SubscribeWatch(e, dependencies, func);
@@ -58,9 +56,8 @@ namespace Reactive.Runtime
             watcher = new Effect(() =>
             {
                 var (current, value) = CollectDependencies(data);
+                UpdateDependencies(watcher, ref dependencies, current);
                 if (dependencies == null) return;
-                UpdateDependencies(watcher, dependencies, current);
-                dependencies = current;
 
                 if (ReactiveEquality<T>.Same(previous, value)) return;
                 var oldValue = previous;

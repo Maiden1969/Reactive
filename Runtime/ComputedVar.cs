@@ -11,6 +11,7 @@ namespace Reactive.Runtime
         private readonly ReactiveDependency dependency = new();
         private readonly Effect invalidator;
         private HashSet<ReactiveDependency> dependencies = new();
+        internal readonly Func<T> BoundGetter;
         private T value;
         private bool dirty = true;
         private bool computing;
@@ -20,8 +21,9 @@ namespace Reactive.Runtime
         Effect IComputedGraphEntry.Invalidator => invalidator;
 #endif
 
-        internal ComputedVar()
+        internal ComputedVar(Func<T> boundGetter = null)
         {
+            BoundGetter = boundGetter;
             invalidator = new Effect(Invalidate, isDeferred: false, isComputedInvalidator: true);
         }
 
@@ -46,8 +48,7 @@ namespace Reactive.Runtime
                 try
                 {
                     var (current, result) = ReactiveAPI.CollectDependencies(compute);
-                    ReactiveAPI.UpdateDependencies(invalidator, dependencies, current);
-                    dependencies = current;
+                    ReactiveAPI.UpdateDependencies(invalidator, ref dependencies, current);
                     value = result;
                     dirty = false;
                 }

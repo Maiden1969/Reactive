@@ -72,6 +72,8 @@ namespace Unity.Reactive.CodeGen
             foreach (var evt in types.SelectMany(type => type.Events))
                 changed |= WeaveReactiveEvent(evt, generated, diagnostics);
 
+            var flags = module.GetType("<ReactiveFieldFlags>");
+            var existingFlags = flags?.Fields.ToDictionary(flag => flag.Name);
             foreach (var field in types.SelectMany(type => type.Fields).Where(field => IsReactive(field) || IsComputed(field)))
             {
                 if (IsComputed(field))
@@ -86,8 +88,10 @@ namespace Unity.Reactive.CodeGen
                     continue;
                 }
 
-                changed |= AddAccessor(module, field, false, isEditor && MayBeSerialized(field), generated, diagnostics);
-                changed |= AddAccessor(module, field, true, false, generated, diagnostics);
+                var observed = isEditor ? null : GetObservationFlag(module, field, ref flags, existingFlags);
+
+                changed |= AddAccessor(module, field, observed, false, isEditor && MayBeSerialized(field), generated, diagnostics);
+                changed |= AddAccessor(module, field, observed, true, false, generated, diagnostics);
             }
 
             var listMethods = module.Assembly.Name.Name == RuntimeAssembly ? null :
@@ -142,7 +146,26 @@ namespace Unity.Reactive.CodeGen
             !field.IsStatic && !field.IsNotSerialized && (field.IsPublic || field.CustomAttributes.Any(attribute =>
                 attribute.AttributeType.FullName is "UnityEngine.SerializeField" or "UnityEngine.SerializeReference"));
 
-        private static bool AddAccessor(ModuleDefinition module, FieldDefinition field, bool isSetter, bool validate,
+        // A flag on the business type itself could run its static initializer on an instance write.
+        // The flag is conservative across all instances and closed generic forms of this field.
+        private static FieldDefinition GetObservationFlag(ModuleDefinition module, FieldDefinition field,
+            ref TypeDefinition flags, Dictionary<string, FieldDefinition> existingFlags)
+        {
+            if (flags == null)
+            {
+                flags = new TypeDefinition("", "<ReactiveFieldFlags>", TypeAttributes.NotPublic |
+                    TypeAttributes.Abstract | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit, module.TypeSystem.Object);
+                module.Types.Add(flags);
+            }
+
+            string name = field.DeclaringType.FullName + "::" + field.Name;
+            if (existingFlags != null && existingFlags.TryGetValue(name, out var existing)) return existing;
+            var flag = new FieldDefinition(name, FieldAttributes.Assembly | FieldAttributes.Static, module.TypeSystem.Boolean);
+            flags.Fields.Add(flag);
+            return flag;
+        }
+
+        private static bool AddAccessor(ModuleDefinition module, FieldDefinition field, FieldReference observed, bool isSetter, bool validate,
             HashSet<MethodDefinition> generated, List<DiagnosticMessage> diagnostics)
         {
             var declaringType = field.DeclaringType;
@@ -182,7 +205,9 @@ namespace Unity.Reactive.CodeGen
                     il.Emit(OpCodes.Ldarg_0);
                 il.Emit(field.IsStatic ? OpCodes.Ldsflda : OpCodes.Ldflda, rawField);
                 il.Emit(field.IsStatic ? OpCodes.Ldarg_0 : OpCodes.Ldarg_1);
-                var set = new GenericInstanceMethod(module.ImportReference(runtimeType.Methods.Single(method => method.Name == "Set")));
+                if (observed != null) il.Emit(OpCodes.Ldsfld, observed);
+                string methodName = observed == null ? "Set" : "SetWoven";
+                var set = new GenericInstanceMethod(module.ImportReference(runtimeType.Methods.Single(method => method.Name == methodName)));
                 set.GenericArguments.Add(field.FieldType);
                 il.Emit(OpCodes.Call, set);
             }
@@ -199,7 +224,9 @@ namespace Unity.Reactive.CodeGen
             }
             else
             {
-                il.Emit(OpCodes.Call, module.ImportReference(runtimeType.Methods.Single(method => method.Name == "Track")));
+                if (observed != null) il.Emit(OpCodes.Ldsflda, observed);
+                string methodName = observed == null ? "Track" : "TrackWoven";
+                il.Emit(OpCodes.Call, module.ImportReference(runtimeType.Methods.Single(method => method.Name == methodName)));
                 if (!field.IsStatic)
                     il.Emit(OpCodes.Ldarg_0);
                 il.Emit(field.IsStatic ? OpCodes.Ldsfld : OpCodes.Ldfld, rawField);

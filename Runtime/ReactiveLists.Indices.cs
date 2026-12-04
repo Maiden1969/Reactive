@@ -31,16 +31,16 @@ namespace Reactive.Runtime
                 this.index = index;
             }
 
-            internal void Compare(ref List<ReactiveDependency> changes)
+            internal bool Refresh()
             {
                 bool exists = (uint)index < (uint)source.Count;
                 T current = exists ? source[index] : default;
                 if (exists == present && (!exists || EqualityComparer<T>.Default.Equals(value, current)))
-                    return;
+                    return false;
 
                 present = exists;
                 value = current;
-                (changes ??= new List<ReactiveDependency>()).Add(this);
+                return true;
             }
 
             protected override void OnSubscribed()
@@ -94,34 +94,34 @@ namespace Reactive.Runtime
                 pruneAt = Math.Max(32, identities.Count * 2);
             }
 
-            internal void CollectEdit(Edit edit, int index, ref List<ReactiveDependency> changes)
+            internal ReactiveDependency CollectEdit(Edit edit, int index, ref List<ReactiveDependency> changes)
             {
-                if (indices == null || indices.Count == 0) return;
+                if (indices == null || indices.Count == 0) return null;
+                int first = 0;
                 if (source.GetType() == typeof(List<T>))
                 {
                     if (edit == Edit.Add || edit == Edit.Set)
                     {
                         int position = edit == Edit.Add ? source.Count - 1 : index;
-                        if (indices.TryGetValue(position, out var slot)) slot.Compare(ref changes);
-                        return;
+                        return indices.TryGetValue(position, out var slot) && slot.Refresh() ? slot : null;
                     }
 
-                    if (edit == Edit.Insert || edit == Edit.RemoveAt)
-                    {
-                        CollectRange(index, ref changes);
-                        return;
-                    }
+                    if (edit == Edit.Insert || edit == Edit.RemoveAt) first = index;
                 }
-                // Remove(value) does not report the removed index. Custom IList<T>
-                // implementations may also reorder elements; compare just the observed slots.
-                CollectRange(0, ref changes);
+
+                // Custom lists and Remove(value) may affect any observed position.
+                changes = sparePositions ?? new List<ReactiveDependency>();
+                sparePositions = null;
+                CollectRange(first, ref changes);
+                return null;
             }
 
             private void CollectRange(int first, ref List<ReactiveDependency> changes)
             {
                 if (indices == null) return;
                 foreach (var pair in indices)
-                    if (pair.Key >= first) pair.Value.Compare(ref changes);
+                    if (pair.Key >= first && pair.Value.Refresh())
+                        (changes ??= new List<ReactiveDependency>()).Add(pair.Value);
             }
         }
     }

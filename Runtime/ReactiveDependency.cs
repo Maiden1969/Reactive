@@ -7,6 +7,7 @@ namespace Reactive.Runtime
     {
         private readonly List<Effect> effects = new();
         private List<WeakReference<Effect>> invalidators;
+        private Effect[] snapshot;
 
 #if UNITY_EDITOR
         internal SerializedFieldValidation Validation { get; set; }
@@ -30,7 +31,10 @@ namespace Reactive.Runtime
             if (effect.IsComputedInvalidator)
                 (invalidators ??= new List<WeakReference<Effect>>()).Add(new WeakReference<Effect>(effect));
             else
+            {
                 effects.Add(effect);
+                snapshot = null;
+            }
 #if UNITY_EDITOR
             ReactiveGraphDebug.Changed();
 #endif
@@ -39,9 +43,13 @@ namespace Reactive.Runtime
         public void RemoveEffect(Effect effect)
         {
             if (effect.IsComputedInvalidator)
-                invalidators?.RemoveAll(reference => !reference.TryGetTarget(out var candidate) || candidate == effect);
-            else
-                effects.Remove(effect);
+            {
+                for (int i = (invalidators?.Count ?? 0) - 1; i >= 0; i--)
+                    if (!invalidators[i].TryGetTarget(out var candidate) || candidate == effect)
+                        invalidators.RemoveAt(i);
+            }
+            else if (effects.Remove(effect))
+                snapshot = null;
 #if UNITY_EDITOR
             ReactiveGraphDebug.Changed();
 #endif
@@ -68,14 +76,23 @@ namespace Reactive.Runtime
             if (effects.Count == 0)
                 return;
 
-            // Synchronous effects may unsubscribe or collect new dependencies.
-            foreach (var effect in effects.ToArray())
+            if (effects.Count == 1)
             {
-                if (effect.IsDeferred)
-                    ReactiveAPI.Schedule(effect);
-                else
-                    effect.Call();
+                Dispatch(effects[0]);
+                return;
             }
+
+            // The array survives nested writes; membership changes drop the cached reference.
+            foreach (var effect in snapshot ??= effects.ToArray())
+                Dispatch(effect);
+        }
+
+        private static void Dispatch(Effect effect)
+        {
+            if (effect.IsDeferred)
+                ReactiveAPI.Schedule(effect);
+            else
+                effect.Call();
         }
 
         private void TriggerWithComputed()

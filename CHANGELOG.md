@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.2]
+
+- Reduce watcher allocations by reusing dependency sets and subscriber snapshots.
+- Reuse list position notification buffers and cache bound Computed delegates.
+- Skip Player dependency lookups before a field is first observed, while supporting older woven assemblies.
+
 ## [0.3.1]
 
 - Track indexed list reads by position, including shifts and Inspector changes.
