@@ -14,6 +14,7 @@ namespace Reactive.Runtime
         {
             fields = new();
             ResetComputed();
+            ReactiveLists.Reset();
 #if UNITY_EDITOR
             ReactiveGraphDebug.Reset();
 #endif
@@ -46,7 +47,7 @@ namespace Reactive.Runtime
 
             if (!fields.TryGetValue(owner, out var dependencies) ||
                 !dependencies.TryGetValue(field, out var dependency) ||
-                EqualityComparer<T>.Default.Equals(previous, value))
+                ReactiveEquality<T>.Same(previous, value))
                 return;
 
 #if UNITY_EDITOR

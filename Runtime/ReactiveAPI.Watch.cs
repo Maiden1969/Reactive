@@ -62,7 +62,7 @@ namespace Reactive.Runtime
                 UpdateDependencies(watcher, dependencies, current);
                 dependencies = current;
 
-                if (EqualityComparer<T>.Default.Equals(previous, value)) return;
+                if (ReactiveEquality<T>.Same(previous, value)) return;
                 var oldValue = previous;
                 previous = value;
                 InvokeUntracked(invoke, oldValue, value);

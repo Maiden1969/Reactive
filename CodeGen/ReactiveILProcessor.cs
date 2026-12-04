@@ -87,6 +87,10 @@ namespace Unity.Reactive.CodeGen
                 changed |= AddAccessor(module, field, true, false, generated, diagnostics);
             }
 
+            var listMethods = module.Assembly.Name.Name == RuntimeAssembly ? null :
+                GetRuntimeType(module, "Reactive.Runtime.ReactiveLists").Methods
+                    .Where(m => m.IsPublic && m.HasGenericParameters).ToDictionary(m => m.Name);
+
             foreach (var method in types.SelectMany(type => type.Methods))
             {
                 if (!method.HasBody || generated.Contains(method))
@@ -94,6 +98,8 @@ namespace Unity.Reactive.CodeGen
 
                 changed |= RewriteImmutableAccesses(method, immutableTypes, diagnostics, out var rawReads);
                 changed |= RewriteAccesses(method, diagnostics, rawReads);
+                if (listMethods != null)
+                    changed |= RewriteListCalls(method, listMethods);
             }
 
             foreach (var type in types)
@@ -196,6 +202,17 @@ namespace Unity.Reactive.CodeGen
                 il.Emit(field.IsStatic ? OpCodes.Ldsfld : OpCodes.Ldfld, rawField);
             }
 
+            if (!isSetter && field.FieldType is GenericInstanceType list &&
+                list.ElementType.FullName is "System.Collections.Generic.List`1" or "System.Collections.Generic.IList`1")
+            {
+                var lists = GetRuntimeType(module, "Reactive.Runtime.ReactiveLists");
+                string register = validate ? "RegisterSerialized" : "Register";
+                var call = new GenericInstanceMethod(module.ImportReference(lists.Methods.Single(m => m.Name == register)));
+                call.GenericArguments.Add(list.GenericArguments[0]);
+                il.Emit(OpCodes.Dup);
+                il.Emit(OpCodes.Call, call);
+            }
+
             il.Emit(OpCodes.Ret);
             return true;
         }
@@ -204,7 +221,8 @@ namespace Unity.Reactive.CodeGen
         {
             var runtime = module.Assembly.Name.Name == RuntimeAssembly
                 ? module
-                : module.AssemblyResolver.Resolve(module.AssemblyReferences.First(reference => reference.Name == RuntimeAssembly)).MainModule;
+                : module.AssemblyResolver.Resolve(module.AssemblyReferences.FirstOrDefault(reference => reference.Name == RuntimeAssembly) ??
+                    new AssemblyNameReference(RuntimeAssembly, new Version(0, 0, 0, 0))).MainModule;
             return runtime.GetType(fullName);
         }
 

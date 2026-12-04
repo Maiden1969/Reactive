@@ -115,8 +115,8 @@ namespace Reactive.Runtime
                 return;
 
             foreach (var dependency in dependencies.Values)
-                if (dependency.Validation?.Read(owner) == true)
-                    (changed ??= new List<ReactiveDependency>()).Add(dependency);
+                if (dependency.Validation?.Read(owner, dependency, ref changed) is ReactiveDependency notification)
+                    (changed ??= new List<ReactiveDependency>()).Add(notification);
         }
 
         private static void CollectManagedChanges(object owner, HashSet<object> visited,
@@ -188,7 +188,7 @@ namespace Reactive.Runtime
 
     internal abstract class SerializedFieldValidation
     {
-        internal abstract bool Read(object owner);
+        internal abstract ReactiveDependency Read(object owner, ReactiveDependency fieldDependency, ref List<ReactiveDependency> notifications);
     }
 
     internal sealed class SerializedFieldValidation<T> : SerializedFieldValidation
@@ -202,12 +202,13 @@ namespace Reactive.Runtime
             lastValue = value;
         }
 
-        internal override bool Read(object owner)
+        internal override ReactiveDependency Read(object owner, ReactiveDependency fieldDependency, ref List<ReactiveDependency> notifications)
         {
             var value = (T)field.GetValue(owner);
-            bool changed = !EqualityComparer<T>.Default.Equals(lastValue, value);
+            bool changed = !ReactiveEquality<T>.Same(lastValue, value);
             lastValue = value;
-            return changed;
+            return changed ? fieldDependency :
+                typeof(T).IsValueType ? null : ReactiveLists.CheckSerialized(value, ref notifications);
         }
 
         internal void Record(T value) => lastValue = value;

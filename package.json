@@ -1,7 +1,7 @@
 {
   "name": "com.poi.reactive",
   "displayName": "Reactive",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "unity": "6000.0",
   "description": "Reactive fields, watchers, and computed values for Unity using compile-time IL weaving.",
   "license": "MIT",
