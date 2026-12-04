@@ -2,6 +2,6 @@ using System;
 
 namespace Reactive.Runtime
 {
-    [AttributeUsage(AttributeTargets.Field, Inherited = false)]
+    [AttributeUsage(AttributeTargets.Field | AttributeTargets.Event, Inherited = false)]
     public sealed class ReactiveAttribute : Attribute { }
 }

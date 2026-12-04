@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.0]
+
+- Allow `[Reactive]` on field-like C# events to observe subscription changes.
+
 ## [0.2.0]
 
 - Track mutations of generic lists stored in `[Reactive]` fields and observe their contents with `WatchList`.

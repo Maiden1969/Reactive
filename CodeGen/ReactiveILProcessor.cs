@@ -69,6 +69,9 @@ namespace Unity.Reactive.CodeGen
             var immutableTypes = new Dictionary<TypeReference, bool>();
             bool changed = false;
 
+            foreach (var evt in types.SelectMany(type => type.Events))
+                changed |= WeaveReactiveEvent(evt, generated, diagnostics);
+
             foreach (var field in types.SelectMany(type => type.Fields).Where(field => IsReactive(field) || IsComputed(field)))
             {
                 if (IsComputed(field))
