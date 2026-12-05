@@ -13,6 +13,7 @@ namespace Reactive.Runtime
             {
                 previous = System.Threading.Volatile.Read(ref storage);
                 next = (T)(add ? System.Delegate.Combine(previous, handler) : System.Delegate.Remove(previous, handler));
+                NotifyBeforeWrite(owner, field, previous, next);
             }
             while (!ReferenceEquals(System.Threading.Interlocked.CompareExchange(ref storage, next, previous), previous));
 

@@ -18,7 +18,7 @@ namespace Reactive.Tests
             var model = new Model();
             IList<int> alias = model.Items;
             var observations = new List<int>();
-            var stop = ReactiveAPI.Watch(() => observations.Add(model.Items[0]), isDeferred: false);
+            var stop = ReactiveAPI.Watch(() => observations.Add(model.Items[0]), batched: false);
             try
             {
                 alias[2] = 9;
@@ -48,7 +48,7 @@ namespace Reactive.Tests
             {
                 previous();
                 calls++;
-            }, isDeferred: false, runImmediately: true);
+            }, batched: false, runImmediately: true);
             try
             {
                 model.Items[0] = 2;

@@ -9,7 +9,7 @@ namespace Reactive.Runtime
     {
         private static readonly Action starting = () => { };
 
-        public static void Start(ref Action subscription, Action callback, bool isDeferred)
+        public static void Start(ref Action subscription, Action callback, bool batched, bool beforeChange)
         {
             if (subscription != null)
                 return;
@@ -17,7 +17,7 @@ namespace Reactive.Runtime
             subscription = starting;
             try
             {
-                var stop = ReactiveAPI.Watch(callback, isDeferred);
+                var stop = ReactiveAPI.Watch(callback, batched, beforeChange);
                 // Watch invokes the callback immediately, and it can stop this registration.
                 if (ReferenceEquals(subscription, starting))
                     subscription = stop;

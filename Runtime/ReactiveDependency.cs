@@ -8,6 +8,10 @@ namespace Reactive.Runtime
         private readonly List<Effect> effects = new();
         private List<WeakReference<Effect>> invalidators;
         private Effect[] snapshot;
+        private List<Effect> beforeWatchers;
+
+        internal bool HasBeforeWatchers => beforeWatchers?.Count > 0;
+        internal List<Effect> BeforeWatchers => beforeWatchers;
 
 #if UNITY_EDITOR
         internal SerializedFieldValidation Validation { get; set; }
@@ -16,6 +20,9 @@ namespace Reactive.Runtime
         {
             foreach (var effect in effects)
                 yield return effect;
+            if (beforeWatchers != null)
+                foreach (var effect in beforeWatchers)
+                    yield return effect;
 
             if (invalidators == null)
                 yield break;
@@ -28,7 +35,9 @@ namespace Reactive.Runtime
         public void AddEffect(Effect effect)
         {
             OnSubscribed();
-            if (effect.IsComputedInvalidator)
+            if (effect.BeforeChange)
+                (beforeWatchers ??= new List<Effect>()).Add(effect);
+            else if (effect.IsComputedInvalidator)
                 (invalidators ??= new List<WeakReference<Effect>>()).Add(new WeakReference<Effect>(effect));
             else
             {
@@ -42,7 +51,9 @@ namespace Reactive.Runtime
 
         public void RemoveEffect(Effect effect)
         {
-            if (effect.IsComputedInvalidator)
+            if (effect.BeforeChange)
+                beforeWatchers?.Remove(effect);
+            else if (effect.IsComputedInvalidator)
             {
                 for (int i = (invalidators?.Count ?? 0) - 1; i >= 0; i--)
                     if (!invalidators[i].TryGetTarget(out var candidate) || candidate == effect)
@@ -53,7 +64,7 @@ namespace Reactive.Runtime
 #if UNITY_EDITOR
             ReactiveGraphDebug.Changed();
 #endif
-            if (effects.Count == 0 && !(invalidators?.Count > 0))
+            if (effects.Count == 0 && !HasBeforeWatchers && !(invalidators?.Count > 0))
             {
 #if UNITY_EDITOR
                 Validation = null;
@@ -89,7 +100,7 @@ namespace Reactive.Runtime
 
         private static void Dispatch(Effect effect)
         {
-            if (effect.IsDeferred)
+            if (effect.IsBatched)
                 ReactiveAPI.Schedule(effect);
             else
                 effect.Call();
@@ -114,7 +125,7 @@ namespace Reactive.Runtime
 
                 foreach (var effect in effects)
                 {
-                    if (effect.IsDeferred)
+                    if (effect.IsBatched)
                         ReactiveAPI.Schedule(effect);
                     else
                         ReactiveAPI.QueueSynchronous(effect);

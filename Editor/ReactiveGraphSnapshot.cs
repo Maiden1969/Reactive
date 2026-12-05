@@ -104,7 +104,7 @@ namespace Reactive.Editor
                 foreach (var (effect, callback) in ReactiveGraphDebug.Watches)
                 {
                     var context = FindCallbackOwner(callback.Target);
-                    var mode = effect.IsDeferred ? "延迟批处理" : "同步";
+                    var mode = effect.BeforeChange ? "写入前" : effect.IsBatched ? "延迟批处理" : "同步";
                     string type = callback.Method.DeclaringType?.Name ?? "Watch";
                     string method = CallbackName(callback.Method.Name);
                     var caption = context ? $"{ContextName(context)} · {mode}" : $"{type} · {mode}";

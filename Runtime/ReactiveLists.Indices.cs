@@ -31,6 +31,12 @@ namespace Reactive.Runtime
                 this.index = index;
             }
 
+            internal bool WouldChange(IList<T> next)
+            {
+                bool exists = (uint)index < (uint)next.Count;
+                return exists != present || (exists && !EqualityComparer<T>.Default.Equals(value, next[index]));
+            }
+
             internal bool Refresh()
             {
                 bool exists = (uint)index < (uint)source.Count;
@@ -92,6 +98,24 @@ namespace Reactive.Runtime
                 if (dead != null)
                     foreach (int index in dead) identities.Remove(index);
                 pruneAt = Math.Max(32, identities.Count * 2);
+            }
+
+            internal bool HasBeforeIndexWatchers
+            {
+                get
+                {
+                    if (indices == null) return false;
+                    foreach (var slot in indices.Values)
+                        if (slot.HasBeforeWatchers) return true;
+                    return false;
+                }
+            }
+
+            internal void CollectBeforeIndices(PendingChange change, IList<T> next)
+            {
+                if (indices == null) return;
+                foreach (var slot in indices.Values)
+                    if (slot.HasBeforeWatchers && slot.WouldChange(next)) change.Add(slot);
             }
 
             internal ReactiveDependency CollectEdit(Edit edit, int index, ref List<ReactiveDependency> changes)

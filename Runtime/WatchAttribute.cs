@@ -3,7 +3,10 @@ using System;
 namespace Reactive.Runtime
 {
     [AttributeUsage(AttributeTargets.Method, Inherited = false)]
-    public sealed class WatchAttribute : Attribute { }
+    public sealed class WatchAttribute : Attribute
+    {
+        public bool BeforeChange { get; set; }
+    }
 
     [AttributeUsage(AttributeTargets.Method, Inherited = false)]
     public sealed class FromAttribute : Attribute
@@ -22,8 +25,5 @@ namespace Reactive.Runtime
     }
 
     [AttributeUsage(AttributeTargets.Method, Inherited = false)]
-    public sealed class DeferredAttribute : Attribute { }
-
-    [AttributeUsage(AttributeTargets.Method, Inherited = false)]
-    public sealed class ImmediateAttribute : Attribute { }
+    public sealed class BatchedAttribute : Attribute { }
 }

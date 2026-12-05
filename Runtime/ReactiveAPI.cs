@@ -8,7 +8,7 @@ namespace Reactive.Runtime
 {
     public static partial class ReactiveAPI
     {
-        private struct DeferredEffectFlush { }
+        private struct BatchedEffectFlush { }
 
         private static HashSet<ReactiveDependency> collector;
         private static readonly HashSet<Effect> pending = new();
@@ -34,13 +34,13 @@ namespace Reactive.Runtime
                 throw new InvalidOperationException("Reactive requires the PostLateUpdate phase in the Unity PlayerLoop.");
 
             var postLateUpdate = systems[index].subSystemList ?? Array.Empty<PlayerLoopSystem>();
-            if (Array.Exists(postLateUpdate, system => system.type == typeof(DeferredEffectFlush)))
+            if (Array.Exists(postLateUpdate, system => system.type == typeof(BatchedEffectFlush)))
                 return;
 
             Array.Resize(ref postLateUpdate, postLateUpdate.Length + 1);
             postLateUpdate[postLateUpdate.Length - 1] = new PlayerLoopSystem
             {
-                type = typeof(DeferredEffectFlush),
+                type = typeof(BatchedEffectFlush),
                 updateDelegate = FlushScheduledEffects
             };
             systems[index].subSystemList = postLateUpdate;

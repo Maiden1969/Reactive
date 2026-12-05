@@ -24,7 +24,7 @@ namespace Reactive.Runtime
         internal ComputedVar(Func<T> boundGetter = null)
         {
             BoundGetter = boundGetter;
-            invalidator = new Effect(Invalidate, isDeferred: false, isComputedInvalidator: true);
+            invalidator = new Effect(Invalidate, batched: false, isComputedInvalidator: true);
         }
 
         internal bool TryRead(out T result)
@@ -35,6 +35,16 @@ namespace Reactive.Runtime
 
             ReactiveAPI.Track(dependency);
             return true;
+        }
+
+        internal T Preview(Func<T> compute, string field)
+        {
+            if (computing)
+                throw new InvalidOperationException($"Circular [Computed] dependency while reading '{field}'.");
+
+            computing = true;
+            try { return compute(); }
+            finally { computing = false; }
         }
 
         internal T Read(Func<T> compute, string field)

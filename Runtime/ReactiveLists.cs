@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
@@ -107,10 +108,10 @@ namespace Reactive.Runtime
 
         internal static long TrackVersion(object list)
         {
-            if (list == null || !ReactiveAPI.IsCollecting || !lists.TryGetValue(list, out var state))
+            if (list == null || !lists.TryGetValue(list, out var state))
                 return 0;
             ReactiveAPI.Track(state.Content);
-            return state.Version;
+            return state.Version + (HasProjection(list) ? 1 : 0);
         }
 
         private static void TrackCount(object list)
@@ -155,44 +156,98 @@ namespace Reactive.Runtime
             }
         }
 
+        private static bool HasProjection(object list) =>
+            ReactiveAPI.Projection != null && ReactiveAPI.Projection.TryRead(list, null, out object _);
+
+        private static List<T> Project<T>(IList<T> list) =>
+            ReactiveAPI.Projection != null && ReactiveAPI.Projection.TryRead(list, null, out List<T> next)
+                ? next : null;
+
+        private static void BeforeEdit<T>(IList<T> list, Edit edit, int index, T item)
+        {
+            if (list == null || !lists.TryGetValue(list, out var state) || state is not ListState<T> typed)
+                return;
+
+            ReactiveAPI.RequireWritable();
+            if (!(state.Content.HasBeforeWatchers || state.Count.HasBeforeWatchers || typed.HasBeforeIndexWatchers))
+                return;
+
+            if (list.GetType() != typeof(List<T>))
+                throw new NotSupportedException("beforeChange list mutations require a List<T> backing instance.");
+
+            // Let the real collection throw its original exception for invalid edits.
+            if ((edit == Edit.Insert && (uint)index > (uint)list.Count) ||
+                ((edit == Edit.RemoveAt || edit == Edit.Set) && (uint)index >= (uint)list.Count))
+                return;
+
+            var projected = new List<T>(list);
+            switch (edit)
+            {
+                case Edit.Add: projected.Add(item); break;
+                case Edit.Insert: projected.Insert(index, item); break;
+                case Edit.Remove: if (!projected.Remove(item)) return; break;
+                case Edit.RemoveAt: projected.RemoveAt(index); break;
+                case Edit.Set:
+                    if (EqualityComparer<T>.Default.Equals(projected[index], item)) return;
+                    projected[index] = item;
+                    break;
+                case Edit.Clear:
+                    if (projected.Count == 0) return;
+                    projected.Clear();
+                    break;
+            }
+
+            var change = new PendingChange(list, null, projected);
+            if (projected.Count != list.Count && state.Count.HasBeforeWatchers) change.Add(state.Count);
+            if (state.Content.HasBeforeWatchers) change.Add(state.Content);
+            typed.CollectBeforeIndices(change, projected);
+            change.Notify();
+        }
+
         public static int ListCount<T>(List<T> list)
         {
             TrackCount(list);
-            return list.Count;
+            return Project(list)?.Count ?? list.Count;
         }
 
         public static T ListItem<T>(List<T> list, int index)
         {
             TrackIndex<T>(list, index);
-            return list[index];
+            var projected = Project(list);
+            return projected == null ? list[index] : projected[index];
         }
 
         public static List<T>.Enumerator ListEnumerate<T>(List<T> list)
         {
             TrackVersion(list);
-            return list.GetEnumerator();
+            var projected = Project(list);
+            return projected == null ? list.GetEnumerator() : projected.GetEnumerator();
         }
 
         public static void ListAdd<T>(List<T> list, T item)
         {
+            BeforeEdit(list, Edit.Add, 0, item);
             list.Add(item);
             Changed(list, Edit.Add, 0, item);
         }
 
         public static void ListInsert<T>(List<T> list, int index, T item)
         {
+            BeforeEdit(list, Edit.Insert, index, item);
             list.Insert(index, item);
             Changed(list, Edit.Insert, index, item);
         }
 
         public static void ListRemoveAt<T>(List<T> list, int index)
         {
+            BeforeEdit(list, Edit.RemoveAt, index, default);
             list.RemoveAt(index);
             Changed(list, Edit.RemoveAt, index, default(T));
         }
 
         public static bool ListRemove<T>(List<T> list, T item)
         {
+            BeforeEdit(list, Edit.Remove, 0, item);
             if (!list.Remove(item)) return false;
             Changed(list, Edit.Remove, 0, item);
             return true;
@@ -200,6 +255,7 @@ namespace Reactive.Runtime
 
         public static void ListClear<T>(List<T> list)
         {
+            BeforeEdit(list, Edit.Clear, 0, default);
             bool notify = list != null && lists.TryGetValue(list, out _) && list.Count != 0;
             list.Clear();
             if (notify) Changed(list, Edit.Clear, 0, default(T));
@@ -207,6 +263,7 @@ namespace Reactive.Runtime
 
         public static void ListSetItem<T>(List<T> list, int index, T item)
         {
+            BeforeEdit(list, Edit.Set, index, item);
             bool observed = list != null && lists.TryGetValue(list, out _);
             T previous = observed ? list[index] : default;
             list[index] = item;
@@ -216,41 +273,47 @@ namespace Reactive.Runtime
         public static int ICollectionCount<T>(ICollection<T> list)
         {
             TrackCount(list);
-            return list.Count;
+            return list is IList<T> indexed ? Project(indexed)?.Count ?? list.Count : list.Count;
         }
 
         public static T IListItem<T>(IList<T> list, int index)
         {
             TrackIndex<T>(list, index);
-            return list[index];
+            var projected = Project(list);
+            return projected == null ? list[index] : projected[index];
         }
 
         public static IEnumerator<T> IEnumerableEnumerate<T>(IEnumerable<T> list)
         {
             TrackVersion(list);
-            return list.GetEnumerator();
+            var projected = list is IList<T> indexed ? Project(indexed) : null;
+            return projected == null ? list.GetEnumerator() : projected.GetEnumerator();
         }
 
         public static void ICollectionAdd<T>(ICollection<T> list, T item)
         {
+            if (list is IList<T> indexed) BeforeEdit(indexed, Edit.Add, 0, item);
             list.Add(item);
             Changed(list, Edit.Add, 0, item);
         }
 
         public static void IListInsert<T>(IList<T> list, int index, T item)
         {
+            BeforeEdit(list, Edit.Insert, index, item);
             list.Insert(index, item);
             Changed(list, Edit.Insert, index, item);
         }
 
         public static void IListRemoveAt<T>(IList<T> list, int index)
         {
+            BeforeEdit(list, Edit.RemoveAt, index, default);
             list.RemoveAt(index);
             Changed(list, Edit.RemoveAt, index, default(T));
         }
 
         public static bool ICollectionRemove<T>(ICollection<T> list, T item)
         {
+            if (list is IList<T> indexed) BeforeEdit(indexed, Edit.Remove, 0, item);
             if (!list.Remove(item)) return false;
             Changed(list, Edit.Remove, 0, item);
             return true;
@@ -258,6 +321,7 @@ namespace Reactive.Runtime
 
         public static void ICollectionClear<T>(ICollection<T> list)
         {
+            if (list is IList<T> indexed) BeforeEdit(indexed, Edit.Clear, 0, default);
             bool notify = list != null && lists.TryGetValue(list, out _) && list.Count != 0;
             list.Clear();
             if (notify) Changed(list, Edit.Clear, 0, default(T));
@@ -265,6 +329,7 @@ namespace Reactive.Runtime
 
         public static void IListSetItem<T>(IList<T> list, int index, T item)
         {
+            BeforeEdit(list, Edit.Set, index, item);
             bool observed = list != null && lists.TryGetValue(list, out _);
             T previous = observed ? list[index] : default;
             list[index] = item;

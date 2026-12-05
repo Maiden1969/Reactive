@@ -4,7 +4,7 @@ Reactive adds change tracking to ordinary C# fields in Unity. Mark a field with 
 
 ## Install
 
-Reactive targets Unity 6.0. In Play mode, deferred watchers flush at the end of the Unity PlayerLoop's `PostLateUpdate` phase. In Edit mode, they flush during the editor update.
+Reactive targets Unity 6.0. In Play mode, batched watchers flush at the end of the Unity PlayerLoop's `PostLateUpdate` phase. In Edit mode, they flush during the editor update.
 
 To install this source checkout, open **Window → Package Manager**, choose **Install package from disk**, and select this package's `package.json`. Package Manager resolves the Unity dependencies from the manifest.
 
@@ -20,7 +20,7 @@ To install from OpenUPM, add this scoped registry under **Edit → Project Setti
 
 In **Window → Package Manager**, choose **Install package by name** and enter `com.poi.reactive`.
 
-To install from GitHub, choose **Install package from git URL** and enter `https://github.com/Maiden1969/Reactive.git#v0.3.2`.
+To install from GitHub, choose **Install package from git URL** and enter `https://github.com/Maiden1969/Reactive.git#v0.4.0`.
 
 ## Watch an expression
 
@@ -59,7 +59,26 @@ public sealed class PlayerStats : MonoBehaviour
 }
 ```
 
-Use **Tools → Reactive → Dependency Graph** in the Unity Editor to inspect active subscriptions. For an immediate callback on a C# field write, pass `isDeferred: false` to `Watch`. The default defers callbacks and batches changes.
+Use **Tools → Reactive → Dependency Graph** in the Unity Editor to inspect active subscriptions.
+
+By default, watchers run synchronously after each change. Pass `batched: true` to coalesce changes until the next flush. For method annotations, add `[Batched]` to opt in. Migrate `isDeferred: true` and `[Deferred]` to `batched: true` and `[Batched]`, and remove `[Immediate]`. Add batching explicitly to existing calls that relied on the former default.
+
+## Observe a change before it is applied
+
+```csharp
+var stop = ReactiveAPI.Watch(
+    () => hp,
+    (previous, next) => Debug.Log($"HP will change from {previous} to {next}"),
+    beforeChange: true);
+```
+
+The callback runs synchronously before the C# write. Reading a reactive field from the callback returns its current value. The one-argument selector overload receives the upcoming result, and the two-argument overload receives both results. Use a side-effect-free selector. The library evaluates it against the live state and against the pending write, then compares the results. This also tracks conditional dependencies for subsequent writes.
+
+`Watch(Action)` runs once on registration to discover its dependencies. With `beforeChange: true`, subsequent calls discover dependencies from the state before each write. Use a selector overload when dependencies can change with the incoming value. For method annotations, set `[Watch(BeforeChange = true)]`. A before-change watcher cannot also use `batched: true` or `[Batched]`.
+
+`WatchList` with `beforeChange: true` passes the current list before an edit or replacement. Copy its contents in the callback if you need a snapshot. List edits through woven `List<T>` or interface calls backed by `List<T>` support before-change reads of count, indexed elements, and enumeration. Custom list implementations with before-change observers reject in-place edits because their prospective contents are implementation-specific.
+
+Use Watch on Unity's main thread. Before-change callbacks may record or inspect state. A reactive write from such a callback throws, and an exception from the callback prevents the pending write. Inspector edits, deserialization, reflection, or code that bypasses IL weaving cannot deliver pre-write notifications. Ordinary Inspector watches continue to report supported changes after they occur.
 
 ## License
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.0]
+
+- Add synchronous `beforeChange` watchers for woven field, event, and list changes.
+- Rename the `isDeferred` option to `batched` and make Watch synchronous by default.
+- Replace `[Deferred]` and `[Immediate]` with opt-in `[Batched]`.
+
 ## [0.3.2]
 
 - Reduce watcher allocations by reusing dependency sets and subscriber snapshots.

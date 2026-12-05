@@ -10,7 +10,7 @@ namespace Reactive.Runtime
 
         public static bool TryReadComputed<T>(object owner, string field, out T value)
         {
-            if (computed.TryGetValue(owner, out var fields) && fields.TryGetValue(field, out var entry))
+            if (!ReactiveAPI.CollectingBeforeWatch && computed.TryGetValue(owner, out var fields) && fields.TryGetValue(field, out var entry))
                 return ((ComputedVar<T>)entry).TryRead(out value);
 
             value = default;
@@ -20,7 +20,7 @@ namespace Reactive.Runtime
         // A woven getter always binds the same method for a given owner and field.
         public static bool TryReadBoundComputed<T>(object owner, string field, out T value)
         {
-            if (computed.TryGetValue(owner, out var fields) && fields.TryGetValue(field, out var entry))
+            if (!ReactiveAPI.CollectingBeforeWatch && computed.TryGetValue(owner, out var fields) && fields.TryGetValue(field, out var entry))
             {
                 var cached = (ComputedVar<T>)entry;
                 if (cached.TryRead(out value)) return true;
@@ -36,10 +36,13 @@ namespace Reactive.Runtime
         }
 
         public static T ReadBoundComputed<T>(object owner, string field, Func<T> compute) =>
-            GetComputed(owner, field, compute).Read(compute, field);
+            ReadComputedValue(GetComputed(owner, field, compute), compute, field);
 
         public static T ReadComputed<T>(object owner, string field, Func<T> compute) =>
-            GetComputed<T>(owner, field, null).Read(compute, field);
+            ReadComputedValue(GetComputed<T>(owner, field, null), compute, field);
+
+        private static T ReadComputedValue<T>(ComputedVar<T> entry, Func<T> compute, string field) =>
+            ReactiveAPI.CollectingBeforeWatch ? entry.Preview(compute, field) : entry.Read(compute, field);
 
         private static ComputedVar<T> GetComputed<T>(object owner, string field, Func<T> boundGetter)
         {

@@ -32,7 +32,7 @@ namespace Reactive.Runtime
                 ReactiveAPI.Track(dependency);
             }
 
-            return value;
+            return ReadProjected(owner, field, value);
         }
 
         [InitializeOnLoadMethod]

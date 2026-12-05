@@ -6,16 +6,18 @@ namespace Reactive.Runtime
     {
         private Action m_callable;
 
-        public bool IsDeferred { get; private set; }
+        public bool IsBatched { get; private set; }
         internal bool IsComputedInvalidator { get; }
+        public bool BeforeChange { get; }
 
-        public Effect(Action callable, bool isDeferred = true) : this(callable, isDeferred, false) { }
+        public Effect(Action callable, bool batched = false) : this(callable, batched, false) { }
 
-        internal Effect(Action callable, bool isDeferred, bool isComputedInvalidator)
+        internal Effect(Action callable, bool batched, bool isComputedInvalidator, bool beforeChange = false)
         {
             m_callable = callable;
-            IsDeferred = isDeferred;
+            IsBatched = batched;
             IsComputedInvalidator = isComputedInvalidator;
+            BeforeChange = beforeChange;
         }
 
         public void Clear()

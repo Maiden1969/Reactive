@@ -12,20 +12,21 @@ namespace Unity.Reactive.CodeGen
         private const string WatchAttribute = "Reactive.Runtime.WatchAttribute";
         private const string FromAttribute = "Reactive.Runtime.FromAttribute";
         private const string UntilAttribute = "Reactive.Runtime.UntilAttribute";
-        private const string DeferredAttribute = "Reactive.Runtime.DeferredAttribute";
-        private const string ImmediateAttribute = "Reactive.Runtime.ImmediateAttribute";
+        private const string BatchedAttribute = "Reactive.Runtime.BatchedAttribute";
 
         private sealed class WatchRegistration
         {
             public readonly MethodDefinition Callback;
-            public readonly bool IsDeferred;
+            public readonly bool IsBatched;
+            public readonly bool BeforeChange;
             public readonly MethodDefinition StopTarget;
             public FieldDefinition Subscription;
 
-            public WatchRegistration(MethodDefinition callback, bool isDeferred, MethodDefinition stopTarget)
+            public WatchRegistration(MethodDefinition callback, bool batched, bool beforeChange, MethodDefinition stopTarget)
             {
                 Callback = callback;
-                IsDeferred = isDeferred;
+                IsBatched = batched;
+                BeforeChange = beforeChange;
                 StopTarget = stopTarget;
             }
         }
@@ -35,7 +36,8 @@ namespace Unity.Reactive.CodeGen
             var registrations = new Dictionary<MethodDefinition, List<WatchRegistration>>();
             foreach (var effect in type.Methods)
             {
-                if (!effect.CustomAttributes.Any(item => item.AttributeType.FullName == WatchAttribute))
+                var watch = effect.CustomAttributes.FirstOrDefault(item => item.AttributeType.FullName == WatchAttribute);
+                if (watch == null)
                     continue;
 
                 if (effect.IsConstructor || effect.HasParameters || effect.HasGenericParameters ||
@@ -80,10 +82,11 @@ namespace Unity.Reactive.CodeGen
                     }
                 }
 
-                bool immediate = effect.CustomAttributes.Any(item => item.AttributeType.FullName == ImmediateAttribute);
-                if (immediate && effect.CustomAttributes.Any(item => item.AttributeType.FullName == DeferredAttribute))
+                bool batched = effect.CustomAttributes.Any(item => item.AttributeType.FullName == BatchedAttribute);
+                bool beforeChange = watch.Properties.Any(property => property.Name == "BeforeChange" && property.Argument.Value is true);
+                if (batched && beforeChange)
                 {
-                    ReportWatch(diagnostics, effect, "[Watch] cannot use both [Deferred] and [Immediate].");
+                    ReportWatch(diagnostics, effect, "[Watch(BeforeChange = true)] cannot be combined with [Batched].");
                     continue;
                 }
 
@@ -92,7 +95,7 @@ namespace Unity.Reactive.CodeGen
                     effects = new List<WatchRegistration>();
                     registrations.Add(target, effects);
                 }
-                effects.Add(new WatchRegistration(effect, isDeferred: !immediate, stopTarget));
+                effects.Add(new WatchRegistration(effect, batched, beforeChange, stopTarget));
             }
 
             bool changed = false;
@@ -234,9 +237,10 @@ namespace Unity.Reactive.CodeGen
             const string actionType = "System.Action";
             var watch = module.ImportReference(api.Methods.Single(method =>
                 method.Name == "Watch" && method.IsStatic && !method.HasGenericParameters &&
-                method.ReturnType.FullName == actionType && method.Parameters.Count == 2 &&
+                method.ReturnType.FullName == actionType && method.Parameters.Count == 3 &&
                 method.Parameters[0].ParameterType.FullName == actionType &&
-                method.Parameters[1].ParameterType.MetadataType == MetadataType.Boolean));
+                method.Parameters[1].ParameterType.MetadataType == MetadataType.Boolean &&
+                method.Parameters[2].ParameterType.MetadataType == MetadataType.Boolean));
             var actionConstructor = new MethodReference(".ctor", module.TypeSystem.Void, watch.Parameters[0].ParameterType)
             {
                 HasThis = true
@@ -263,7 +267,8 @@ namespace Unity.Reactive.CodeGen
                 }
                 EmitBoundMethodPointer(il, registration.Callback);
                 il.Emit(OpCodes.Newobj, actionConstructor);
-                il.Emit(registration.IsDeferred ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
+                il.Emit(registration.IsBatched ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
+                il.Emit(registration.BeforeChange ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
                 il.Emit(OpCodes.Call, bound ? ImportWatchLifetimeMethod(module, "Start") : watch);
                 if (!bound)
                     il.Emit(OpCodes.Pop);

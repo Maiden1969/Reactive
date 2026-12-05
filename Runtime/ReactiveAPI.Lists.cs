@@ -6,32 +6,40 @@ namespace Reactive.Runtime
     public static partial class ReactiveAPI
     {
         public static Action WatchList<T>(Func<IList<T>> data, Action<IList<T>> effect,
-            bool isDeferred = true, bool runImmediately = false)
+            bool batched = false, bool runImmediately = false, bool beforeChange = false)
         {
             if (data == null) throw new ArgumentNullException(nameof(data));
             if (effect == null) throw new ArgumentNullException(nameof(effect));
 
-            IList<T> current = null;
-            long replacements = 0;
-            (long identity, long version) Read()
+            ListValue<T> Read()
             {
                 var list = data();
-                if (!ReferenceEquals(current, list))
-                {
-                    current = list;
-                    replacements++;
-                }
-                return (replacements, ReactiveLists.TrackVersion(list));
+                return new ListValue<T>(list, ReactiveLists.TrackVersion(list));
             }
 
-            return WatchValues(Read, effect, (_, _) => effect(current), isDeferred, runImmediately);
+            return WatchValues(Read, effect, (oldValue, newValue) =>
+                effect(beforeChange ? oldValue.List : newValue.List), batched, runImmediately, beforeChange);
         }
 
         public static Action WatchList<T>(Func<IList<T>> data, Action effect,
-            bool isDeferred = true, bool runImmediately = false)
+            bool batched = false, bool runImmediately = false, bool beforeChange = false)
         {
             if (effect == null) throw new ArgumentNullException(nameof(effect));
-            return WatchList(data, _ => effect(), isDeferred, runImmediately);
+            return WatchList(data, _ => effect(), batched, runImmediately, beforeChange);
+        }
+
+        private readonly struct ListValue<T> : IEquatable<ListValue<T>>
+        {
+            internal readonly IList<T> List;
+            private readonly long version;
+
+            internal ListValue(IList<T> list, long version)
+            {
+                List = list;
+                this.version = version;
+            }
+
+            public bool Equals(ListValue<T> other) => ReferenceEquals(List, other.List) && version == other.version;
         }
     }
 }

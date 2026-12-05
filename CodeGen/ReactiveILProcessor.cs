@@ -224,12 +224,18 @@ namespace Unity.Reactive.CodeGen
             }
             else
             {
+                EmitOwner(il, rawField, field.IsStatic);
+                il.Emit(OpCodes.Ldstr, FieldKey(field));
                 if (observed != null) il.Emit(OpCodes.Ldsflda, observed);
                 string methodName = observed == null ? "Track" : "TrackWoven";
                 il.Emit(OpCodes.Call, module.ImportReference(runtimeType.Methods.Single(method => method.Name == methodName)));
                 if (!field.IsStatic)
                     il.Emit(OpCodes.Ldarg_0);
                 il.Emit(field.IsStatic ? OpCodes.Ldsfld : OpCodes.Ldfld, rawField);
+                var readProjected = new GenericInstanceMethod(module.ImportReference(
+                    runtimeType.Methods.Single(method => method.Name == "ReadProjected")));
+                readProjected.GenericArguments.Add(field.FieldType);
+                il.Emit(OpCodes.Call, readProjected);
             }
 
             if (!isSetter && field.FieldType is GenericInstanceType list &&

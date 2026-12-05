@@ -44,6 +44,8 @@ namespace Reactive.Runtime
         public static void SetWoven<T>(object owner, string field, ref T storage, T value, bool observed)
         {
             T previous = storage;
+            if (observed || legacyTracking || ReactiveAPI.ActiveChange != null)
+                NotifyBeforeWrite(owner, field, previous, value);
             storage = value;
             if (observed || legacyTracking)
                 NotifyChanged(owner, field, previous, value);
@@ -64,9 +66,24 @@ namespace Reactive.Runtime
         public static void Set<T>(object owner, string field, ref T storage, T value)
         {
             T previous = storage;
+            NotifyBeforeWrite(owner, field, previous, value);
             storage = value;
 
             NotifyChanged(owner, field, previous, value);
+        }
+
+        public static T ReadProjected<T>(object owner, string field, T actual) =>
+            ReactiveAPI.Projection != null && ReactiveAPI.Projection.TryRead(owner, field, out T next) ? next : actual;
+
+        private static void NotifyBeforeWrite<T>(object owner, string field, T previous, T next)
+        {
+            ReactiveAPI.RequireWritable();
+            if (!fields.TryGetValue(owner, out var dependencies) ||
+                !dependencies.TryGetValue(field, out var dependency) || !dependency.HasBeforeWatchers ||
+                ReactiveEquality<T>.Same(previous, next)) return;
+            var change = new PendingChange(owner, field, next);
+            change.Add(dependency);
+            change.Notify();
         }
 
         private static void NotifyChanged<T>(object owner, string field, T previous, T value)
