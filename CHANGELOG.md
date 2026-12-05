@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.1]
+
+- Pass the old value to single-argument Watch callbacks with `beforeChange: true`, including tuple overloads.
+
 ## [0.4.0]
 
 - Add synchronous `beforeChange` watchers for woven field, event, and list changes.

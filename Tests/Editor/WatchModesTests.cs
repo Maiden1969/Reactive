@@ -66,6 +66,25 @@ namespace Reactive.Runtime.Tests
         }
 
         [Test]
+        public void SingleArgumentWatchReceivesValueOnItsSideOfTheWrite()
+        {
+            var model = new Model { A = 3 };
+            var beforeValues = new List<(int, int)>();
+            var afterValues = new List<(int, int)>();
+            var before = ReactiveAPI.Watch(() => model.A, value => beforeValues.Add((value, model.A)),
+                beforeChange: true, runImmediately: true);
+            var after = ReactiveAPI.Watch(() => model.A, value => afterValues.Add((value, model.A)));
+            try
+            {
+                model.A = 5;
+                model.A = 8;
+                CollectionAssert.AreEqual(new[] { (3, 3), (3, 3), (5, 5) }, beforeValues);
+                CollectionAssert.AreEqual(new[] { (5, 5), (8, 8) }, afterValues);
+            }
+            finally { before(); after(); }
+        }
+
+        [Test]
         public void BeforeSelectorUsesProspectiveDependenciesAndFiltersUnchangedResults()
         {
             var model = new Model();
@@ -105,18 +124,18 @@ namespace Reactive.Runtime.Tests
         {
             var model = new Model();
             var reads = new List<int>();
-            int projected = -1;
+            int previous = -1;
             var stopAction = ReactiveAPI.Watch(() => { reads.Add(model.H); }, beforeChange: true);
             var stopTuple = ReactiveAPI.Watch<int, int, int, int, int, int, int, int>(
                 () => (model.A, model.B, model.C, model.D, model.E, model.F, model.G, model.H),
-                value => projected = value.Item8, beforeChange: true);
+                value => previous = value.Item8, beforeChange: true);
             try
             {
                 model.H = 8;
                 stopAction();
                 model.H = 9;
                 CollectionAssert.AreEqual(new[] { 0, 0 }, reads);
-                Assert.That(projected, Is.EqualTo(9));
+                Assert.That(previous, Is.EqualTo(8));
             }
             finally { stopTuple(); stopAction(); }
         }

@@ -20,7 +20,7 @@ To install from OpenUPM, add this scoped registry under **Edit → Project Setti
 
 In **Window → Package Manager**, choose **Install package by name** and enter `com.poi.reactive`.
 
-To install from GitHub, choose **Install package from git URL** and enter `https://github.com/Maiden1969/Reactive.git#v0.4.0`.
+To install from GitHub, choose **Install package from git URL** and enter `https://github.com/Maiden1969/Reactive.git#v0.4.1`.
 
 ## Watch an expression
 
@@ -72,7 +72,7 @@ var stop = ReactiveAPI.Watch(
     beforeChange: true);
 ```
 
-The callback runs synchronously before the C# write. Reading a reactive field from the callback returns its current value. The one-argument selector overload receives the upcoming result, and the two-argument overload receives both results. Use a side-effect-free selector. The library evaluates it against the live state and against the pending write, then compares the results. This also tracks conditional dependencies for subsequent writes.
+The callback runs synchronously before the C# write. Reading a reactive field from the callback returns its current value. The one-argument callback receives the previous result when `beforeChange: true` and the updated result when `beforeChange: false`. The two-argument callback receives `(oldValue, newValue)` in either mode. Use a side-effect-free selector. The library evaluates it against the live state and against the pending write, then compares the results. This also tracks conditional dependencies for subsequent writes.
 
 `Watch(Action)` runs once on registration to discover its dependencies. With `beforeChange: true`, subsequent calls discover dependencies from the state before each write. Use a selector overload when dependencies can change with the incoming value. For method annotations, set `[Watch(BeforeChange = true)]`. A before-change watcher cannot also use `batched: true` or `[Batched]`.
 
