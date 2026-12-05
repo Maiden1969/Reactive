@@ -38,7 +38,7 @@ namespace Reactive.Runtime
 
         public static Action Watch<T>([NotNull] Func<T> data, [NotNull] Action<T> effect,
             bool batched = false, bool runImmediately = false, bool beforeChange = false) =>
-            WatchValues(data, effect, (previous, next) => effect(beforeChange ? previous : next),
+            WatchValues(data, effect, (previous, next) => effect(beforeChange ? next : previous),
                 batched, runImmediately, beforeChange);
 
         // The callback receives (oldValue, newValue). The initial run passes the current value for both.

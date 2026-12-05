@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.5.0]
+
+- Change single-argument Watch callbacks to receive the upcoming value before a write and the previous observed value after a write. This also applies to tuple overloads.
+
 ## [0.4.1]
 
 - Pass the old value to single-argument Watch callbacks with `beforeChange: true`, including tuple overloads.

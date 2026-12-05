@@ -20,7 +20,7 @@ To install from OpenUPM, add this scoped registry under **Edit → Project Setti
 
 In **Window → Package Manager**, choose **Install package by name** and enter `com.poi.reactive`.
 
-To install from GitHub, choose **Install package from git URL** and enter `https://github.com/Maiden1969/Reactive.git#v0.4.1`.
+To install from GitHub, choose **Install package from git URL** and enter `https://github.com/Maiden1969/Reactive.git#v0.5.0`.
 
 ## Watch an expression
 
@@ -42,7 +42,7 @@ public sealed class PlayerStats : MonoBehaviour
     {
         stopWatching = ReactiveAPI.Watch(
             () => hp + attack,
-            total => Debug.Log($"Total: {total}"),
+            (_, total) => Debug.Log($"Total: {total}"),
             runImmediately: true);
     }
 
@@ -63,6 +63,8 @@ Use **Tools → Reactive → Dependency Graph** in the Unity Editor to inspect a
 
 By default, watchers run synchronously after each change. Pass `batched: true` to coalesce changes until the next flush. For method annotations, add `[Batched]` to opt in. Migrate `isDeferred: true` and `[Deferred]` to `batched: true` and `[Batched]`, and remove `[Immediate]`. Add batching explicitly to existing calls that relied on the former default.
 
+As of 0.5.0, existing single-argument callbacks that need the new value after a write should use `(_, newValue) => ...`. To keep receiving the old value before a write, use `(oldValue, _) => ...`.
+
 ## Observe a change before it is applied
 
 ```csharp
@@ -72,7 +74,7 @@ var stop = ReactiveAPI.Watch(
     beforeChange: true);
 ```
 
-The callback runs synchronously before the C# write. Reading a reactive field from the callback returns its current value. The one-argument callback receives the previous result when `beforeChange: true` and the updated result when `beforeChange: false`. The two-argument callback receives `(oldValue, newValue)` in either mode. Use a side-effect-free selector. The library evaluates it against the live state and against the pending write, then compares the results. This also tracks conditional dependencies for subsequent writes.
+The callback runs synchronously before the C# write. Reading a reactive field from the callback returns its current value. A single-argument callback receives the upcoming result with `beforeChange: true` and the previous result with `beforeChange: false`. A batched watcher compares its last observed result with the result at flush time. Use the two-argument callback to receive `(oldValue, newValue)` in either mode. With `runImmediately: true`, the initial callback receives the current value. Use a side-effect-free selector. The library evaluates it against the live state and against the pending write, then compares the results. This also tracks conditional dependencies for subsequent writes.
 
 `Watch(Action)` runs once on registration to discover its dependencies. With `beforeChange: true`, subsequent calls discover dependencies from the state before each write. Use a selector overload when dependencies can change with the incoming value. For method annotations, set `[Watch(BeforeChange = true)]`. A before-change watcher cannot also use `batched: true` or `[Batched]`.
 

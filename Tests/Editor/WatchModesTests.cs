@@ -66,7 +66,7 @@ namespace Reactive.Runtime.Tests
         }
 
         [Test]
-        public void SingleArgumentWatchReceivesValueOnItsSideOfTheWrite()
+        public void SingleArgumentWatchReceivesValueAcrossTheWrite()
         {
             var model = new Model { A = 3 };
             var beforeValues = new List<(int, int)>();
@@ -78,8 +78,8 @@ namespace Reactive.Runtime.Tests
             {
                 model.A = 5;
                 model.A = 8;
-                CollectionAssert.AreEqual(new[] { (3, 3), (3, 3), (5, 5) }, beforeValues);
-                CollectionAssert.AreEqual(new[] { (5, 5), (8, 8) }, afterValues);
+                CollectionAssert.AreEqual(new[] { (3, 3), (5, 3), (8, 5) }, beforeValues);
+                CollectionAssert.AreEqual(new[] { (3, 5), (5, 8) }, afterValues);
             }
             finally { before(); after(); }
         }
@@ -124,18 +124,18 @@ namespace Reactive.Runtime.Tests
         {
             var model = new Model();
             var reads = new List<int>();
-            int previous = -1;
+            int upcoming = -1;
             var stopAction = ReactiveAPI.Watch(() => { reads.Add(model.H); }, beforeChange: true);
             var stopTuple = ReactiveAPI.Watch<int, int, int, int, int, int, int, int>(
                 () => (model.A, model.B, model.C, model.D, model.E, model.F, model.G, model.H),
-                value => previous = value.Item8, beforeChange: true);
+                value => upcoming = value.Item8, beforeChange: true);
             try
             {
                 model.H = 8;
                 stopAction();
                 model.H = 9;
                 CollectionAssert.AreEqual(new[] { 0, 0 }, reads);
-                Assert.That(previous, Is.EqualTo(8));
+                Assert.That(upcoming, Is.EqualTo(9));
             }
             finally { stopTuple(); stopAction(); }
         }
@@ -211,8 +211,8 @@ namespace Reactive.Runtime.Tests
         public IEnumerator ExplicitBatchingAndWovenAnnotationsUseTheirDeclaredTiming()
         {
             var model = new Model();
-            var values = new List<int>();
-            var stop = ReactiveAPI.Watch(() => model.A, values.Add, batched: true);
+            var values = new List<(int, int)>();
+            var stop = ReactiveAPI.Watch(() => model.A, oldValue => values.Add((oldValue, model.A)), batched: true);
             model.Start();
             try
             {
@@ -223,7 +223,7 @@ namespace Reactive.Runtime.Tests
                 CollectionAssert.AreEqual(new[] { 0, 0, 3 }, model.BeforeValues);
                 Assert.That(values, Is.Empty);
                 for (int i = 0; i < 5 && values.Count == 0; ++i) yield return null;
-                CollectionAssert.AreEqual(new[] { 4 }, values);
+                CollectionAssert.AreEqual(new[] { (0, 4) }, values);
                 Assert.That(model.BatchedCalls, Is.EqualTo(2));
                 model.Stop();
                 model.A = 5;

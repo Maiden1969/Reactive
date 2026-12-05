@@ -32,7 +32,7 @@ namespace Reactive.Tests
         {
             var model = new Model();
             var values = new List<int>();
-            var stop = ReactiveAPI.Watch(() => model.Derived, values.Add, false);
+            var stop = ReactiveAPI.Watch(() => model.Derived, (_, next) => values.Add(next), false);
             try
             {
                 model.Fail = true;
@@ -149,7 +149,7 @@ namespace Reactive.Tests
         {
             var model = new CustomListModel();
             var values = new List<int>();
-            var stop = ReactiveAPI.Watch(() => model.Items[0], values.Add, false);
+            var stop = ReactiveAPI.Watch(() => model.Items[0], (_, next) => values.Add(next), false);
             try
             {
                 model.Items[2] = 9;
