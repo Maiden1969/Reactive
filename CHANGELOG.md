@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.7.0]
+
+- Use `WatchGetter<T>` and the `WatchHandler` delegate family for `Watch` and `WatchList`. Two-argument callbacks use `WatchHandler<T, T>` and receive `(oldValue, newValue)`. Existing lambdas and matching method groups still work. Wrap a delegate value of another type in a lambda.
+
 ## [0.6.0]
 
 - Return `StopFunc` from `Watch` and `WatchList`. Store the handle as `StopFunc` and replace `stop()` with `stop.Stop()`. `Call()` and `Kill()` are aliases.

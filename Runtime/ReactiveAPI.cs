@@ -134,7 +134,7 @@ namespace Reactive.Runtime
             spareCollections.Push(scratch);
         }
 
-        private static HashSet<ReactiveDependency> CollectDependencies(Action action, bool logExceptions)
+        private static HashSet<ReactiveDependency> CollectDependencies(WatchHandler action, bool logExceptions)
         {
             var dependencies = RentCollection();
             var previous = collector;
@@ -160,7 +160,7 @@ namespace Reactive.Runtime
             return dependencies;
         }
 
-        private static void InvokeUntracked<T>(Action<T, T> action, T oldValue, T newValue)
+        private static void InvokeUntracked<T>(WatchHandler<T, T> action, T oldValue, T newValue)
         {
             var previous = collector;
             collector = null;

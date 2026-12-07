@@ -5,7 +5,7 @@ namespace Reactive.Runtime
 {
     public static partial class ReactiveAPI
     {
-        public static StopFunc WatchList<T>(Func<IList<T>> data, Action<IList<T>> effect,
+        public static StopFunc WatchList<T>(WatchGetter<IList<T>> data, WatchHandler<IList<T>> effect,
             bool batched = false, bool runImmediately = false, bool beforeChange = false)
         {
             if (data == null) throw new ArgumentNullException(nameof(data));
@@ -21,7 +21,7 @@ namespace Reactive.Runtime
                 effect(beforeChange ? oldValue.List : newValue.List), batched, runImmediately, beforeChange);
         }
 
-        public static StopFunc WatchList<T>(Func<IList<T>> data, Action effect,
+        public static StopFunc WatchList<T>(WatchGetter<IList<T>> data, WatchHandler effect,
             bool batched = false, bool runImmediately = false, bool beforeChange = false)
         {
             if (effect == null) throw new ArgumentNullException(nameof(effect));

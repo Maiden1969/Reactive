@@ -234,19 +234,19 @@ namespace Unity.Reactive.CodeGen
         {
             var module = helper.Module;
             var api = GetRuntimeType(module, "Reactive.Runtime.ReactiveAPI");
-            const string actionType = "System.Action";
+            const string handlerType = "Reactive.Runtime.WatchHandler";
             var watch = module.ImportReference(api.Methods.Single(method =>
                 method.Name == "Watch" && method.IsStatic && !method.HasGenericParameters &&
                 method.ReturnType.FullName == "Reactive.Runtime.StopFunc" && method.Parameters.Count == 3 &&
-                method.Parameters[0].ParameterType.FullName == actionType &&
+                method.Parameters[0].ParameterType.FullName == handlerType &&
                 method.Parameters[1].ParameterType.MetadataType == MetadataType.Boolean &&
                 method.Parameters[2].ParameterType.MetadataType == MetadataType.Boolean));
-            var actionConstructor = new MethodReference(".ctor", module.TypeSystem.Void, watch.Parameters[0].ParameterType)
+            var handlerConstructor = new MethodReference(".ctor", module.TypeSystem.Void, watch.Parameters[0].ParameterType)
             {
                 HasThis = true
             };
-            actionConstructor.Parameters.Add(new ParameterDefinition(module.TypeSystem.Object));
-            actionConstructor.Parameters.Add(new ParameterDefinition(module.TypeSystem.IntPtr));
+            handlerConstructor.Parameters.Add(new ParameterDefinition(module.TypeSystem.Object));
+            handlerConstructor.Parameters.Add(new ParameterDefinition(module.TypeSystem.IntPtr));
 
             var il = helper.Body.GetILProcessor();
             foreach (var registration in effects)
@@ -266,7 +266,7 @@ namespace Unity.Reactive.CodeGen
                     il.Emit(helper.IsStatic ? OpCodes.Ldsflda : OpCodes.Ldflda, FieldOnDeclaringType(subscription));
                 }
                 EmitBoundMethodPointer(il, registration.Callback);
-                il.Emit(OpCodes.Newobj, actionConstructor);
+                il.Emit(OpCodes.Newobj, handlerConstructor);
                 il.Emit(registration.IsBatched ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
                 il.Emit(registration.BeforeChange ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
                 il.Emit(OpCodes.Call, bound ? ImportWatchLifetimeMethod(module, "Start") : watch);

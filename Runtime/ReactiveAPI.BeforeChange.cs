@@ -86,7 +86,7 @@ namespace Reactive.Runtime
             }
         }
 
-        private static StopFunc WatchBefore(Action callback)
+        private static StopFunc WatchBefore(WatchHandler callback)
         {
             var dependencies = ReadBefore(() => CollectDependencies(callback, true));
             Effect watcher = null;
@@ -100,7 +100,7 @@ namespace Reactive.Runtime
         }
 
         private static StopFunc WatchBeforeValues<T>(Func<T> read, Delegate callback,
-            Action<T, T> invoke, bool runImmediately)
+            WatchHandler<T, T> invoke, bool runImmediately)
         {
             var (dependencies, initial) = ReadBefore(() => CollectDependencies(read));
             if (runImmediately) InvokeUntracked(invoke, initial, initial);

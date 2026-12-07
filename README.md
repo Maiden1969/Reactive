@@ -20,7 +20,7 @@ To install from OpenUPM, add this scoped registry under **Edit → Project Setti
 
 In **Window → Package Manager**, choose **Install package by name** and enter `com.poi.reactive`.
 
-To install from GitHub, choose **Install package from git URL** and enter `https://github.com/Maiden1969/Reactive.git#v0.6.0`.
+To install from GitHub, choose **Install package from git URL** and enter `https://github.com/Maiden1969/Reactive.git#v0.7.0`.
 
 ## Watch an expression
 
@@ -60,6 +60,15 @@ public sealed class PlayerStats : MonoBehaviour
 
 `Watch` and `WatchList` return a `StopFunc`. Call `Stop()`, `Call()`, or `Kill()` to cancel the subscription. Repeated calls have no effect.
 
+Watch accepts `WatchGetter<T>` for selectors and `WatchHandler`, `WatchHandler<T>`, or `WatchHandler<T1, T2>` for callbacks. Watch uses `WatchHandler<T, T>` to pass the old and new values of a selector. Lambdas and matching method groups are converted to these types automatically. To raise an event that uses its own delegate type, pass a lambda from inside the class that declares the event:
+
+```csharp
+ReactiveAPI.Watch(() => rank, () =>
+{
+    if (rank == 1) OnBecomeFirst?.Invoke();
+});
+```
+
 Use **Tools → Reactive → Dependency Graph** in the Unity Editor to inspect active subscriptions.
 
 By default, watchers run synchronously after each change. Pass `batched: true` to coalesce changes until the next flush. For method annotations, add `[Batched]` to opt in. Migrate `isDeferred: true` and `[Deferred]` to `batched: true` and `[Batched]`, and remove `[Immediate]`. Add batching explicitly to existing calls that relied on the former default.
@@ -77,7 +86,7 @@ var stop = ReactiveAPI.Watch(
 
 The callback runs synchronously before the C# write. Reading a reactive field from the callback returns its current value. A single-argument callback receives the upcoming result with `beforeChange: true` and the previous result with `beforeChange: false`. A batched watcher compares its last observed result with the result at flush time. Use the two-argument callback to receive `(oldValue, newValue)` in either mode. With `runImmediately: true`, the initial callback receives the current value. Use a side-effect-free selector. The library evaluates it against the live state and against the pending write, then compares the results. This also tracks conditional dependencies for subsequent writes.
 
-`Watch(Action)` runs once on registration to discover its dependencies. With `beforeChange: true`, subsequent calls discover dependencies from the state before each write. Use a selector overload when dependencies can change with the incoming value. For method annotations, set `[Watch(BeforeChange = true)]`. A before-change watcher cannot also use `batched: true` or `[Batched]`.
+The callback-only `Watch` overload runs once on registration to discover its dependencies. With `beforeChange: true`, subsequent calls discover dependencies from the state before each write. Use a selector overload when dependencies can change with the incoming value. For method annotations, set `[Watch(BeforeChange = true)]`. A before-change watcher cannot also use `batched: true` or `[Batched]`.
 
 `WatchList` with `beforeChange: true` passes the current list before an edit or replacement. Copy its contents in the callback if you need a snapshot. List edits through woven `List<T>` or interface calls backed by `List<T>` support before-change reads of count, indexed elements, and enumeration. Custom list implementations with before-change observers reject in-place edits because their prospective contents are implementation-specific.
 

@@ -1,4 +1,3 @@
-using System;
 using System.ComponentModel;
 
 namespace Reactive.Runtime
@@ -9,7 +8,7 @@ namespace Reactive.Runtime
     {
         private static readonly StopFunc starting = new StopFunc(null);
 
-        public static void Start(ref StopFunc subscription, Action callback, bool batched, bool beforeChange)
+        public static void Start(ref StopFunc subscription, WatchHandler callback, bool batched, bool beforeChange)
         {
             if (subscription != null)
                 return;

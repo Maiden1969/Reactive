@@ -8,6 +8,8 @@ namespace Reactive.Runtime.Tests
 {
     public sealed class WatchModesTests
     {
+        public delegate void BecomeFirstEvent();
+
         private sealed class Model
         {
             [Reactive] public int A;
@@ -21,6 +23,10 @@ namespace Reactive.Runtime.Tests
             [Reactive] public bool SelectA = true;
             [Reactive] public List<int> Items = new() { 1, 2 };
             [Reactive] public event Action Changed;
+            public event BecomeFirstEvent OnBecomeFirst;
+
+            public StopFunc WatchForFirstPlace() => ReactiveAPI.Watch(() => A == 1, () => OnBecomeFirst?.Invoke());
+
             [Computed(nameof(ComputeSum))] public int Sum;
             private int ComputeSum() => A + B;
             [Computed(nameof(ComputeDoubled))] public int Doubled;
@@ -41,6 +47,53 @@ namespace Reactive.Runtime.Tests
 
             [Watch(BeforeChange = true), From(nameof(Start)), Until(nameof(Stop))]
             private void CountBefore() => BeforeValues.Add(A);
+        }
+
+        [Test]
+        public void LambdaCanInvokeACustomEventWithAllSubscribersInOrder()
+        {
+            var model = new Model();
+            var calls = new List<string>();
+            model.OnBecomeFirst += () => calls.Add("first");
+            model.OnBecomeFirst += () => calls.Add("second");
+
+            var stop = model.WatchForFirstPlace();
+            try
+            {
+                model.A = 2;
+                Assert.That(calls, Is.Empty);
+                model.A = 1;
+                CollectionAssert.AreEqual(new[] { "first", "second" }, calls);
+            }
+            finally { stop.Stop(); }
+
+            model.A = 3;
+            Assert.That(calls.Count, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void ReactiveDelegatesWorkForSelectorsAndCallbacks()
+        {
+            var model = new Model { A = 3 };
+            var changes = new List<(int, int)>();
+            var upcoming = new List<int>();
+            WatchGetter<int> read = () => model.A;
+            WatchHandler<int, int> record = (oldValue, newValue) => changes.Add((oldValue, newValue));
+            WatchHandler<int> recordUpcoming = upcoming.Add;
+            var after = ReactiveAPI.Watch(read, record);
+            var before = ReactiveAPI.Watch(() => model.A, recordUpcoming, beforeChange: true);
+            var listCalls = 0;
+            WatchHandler onListChanged = () => listCalls++;
+            var list = ReactiveAPI.WatchList(() => model.Items, onListChanged);
+            try
+            {
+                model.A = 5;
+                model.Items.Add(3);
+                CollectionAssert.AreEqual(new[] { (3, 5) }, changes);
+                CollectionAssert.AreEqual(new[] { 5 }, upcoming);
+                Assert.That(listCalls, Is.EqualTo(1));
+            }
+            finally { list.Stop(); before.Stop(); after.Stop(); }
         }
 
         [Test]
