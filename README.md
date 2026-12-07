@@ -20,11 +20,11 @@ To install from OpenUPM, add this scoped registry under **Edit → Project Setti
 
 In **Window → Package Manager**, choose **Install package by name** and enter `com.poi.reactive`.
 
-To install from GitHub, choose **Install package from git URL** and enter `https://github.com/Maiden1969/Reactive.git#v0.5.0`.
+To install from GitHub, choose **Install package from git URL** and enter `https://github.com/Maiden1969/Reactive.git#v0.6.0`.
 
 ## Watch an expression
 
-This example uses the unreleased `StopFunc` API on `main`. Save this component as `PlayerStats.cs` and attach it to a GameObject. During Play mode, the component logs the total once and again each time the result changes.
+Save this component as `PlayerStats.cs` and attach it to a GameObject. During Play mode, the component logs the total once and again each time the result changes.
 
 ```csharp
 using Reactive.Runtime;

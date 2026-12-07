@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.6.0]
 
 - Return `StopFunc` from `Watch` and `WatchList`. Store the handle as `StopFunc` and replace `stop()` with `stop.Stop()`. `Call()` and `Kill()` are aliases.
 
