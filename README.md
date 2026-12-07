@@ -24,10 +24,9 @@ To install from GitHub, choose **Install package from git URL** and enter `https
 
 ## Watch an expression
 
-Save this component as `PlayerStats.cs` and attach it to a GameObject. During Play mode, the component logs the total once and again each time the result changes.
+This example uses the unreleased `StopFunc` API on `main`. Save this component as `PlayerStats.cs` and attach it to a GameObject. During Play mode, the component logs the total once and again each time the result changes.
 
 ```csharp
-using System;
 using Reactive.Runtime;
 using UnityEngine;
 
@@ -36,7 +35,7 @@ public sealed class PlayerStats : MonoBehaviour
     [Reactive] public int hp = 100;
     [Reactive] public int attack = 10;
 
-    private Action stopWatching;
+    private StopFunc stopWatching;
 
     private void OnEnable()
     {
@@ -48,7 +47,7 @@ public sealed class PlayerStats : MonoBehaviour
 
     private void OnDisable()
     {
-        stopWatching?.Invoke();
+        stopWatching?.Stop();
         stopWatching = null;
     }
 
@@ -58,6 +57,8 @@ public sealed class PlayerStats : MonoBehaviour
     }
 }
 ```
+
+`Watch` and `WatchList` return a `StopFunc`. Call `Stop()`, `Call()`, or `Kill()` to cancel the subscription. Repeated calls have no effect.
 
 Use **Tools → Reactive → Dependency Graph** in the Unity Editor to inspect active subscriptions.
 

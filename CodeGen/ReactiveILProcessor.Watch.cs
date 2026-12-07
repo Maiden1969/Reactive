@@ -237,7 +237,7 @@ namespace Unity.Reactive.CodeGen
             const string actionType = "System.Action";
             var watch = module.ImportReference(api.Methods.Single(method =>
                 method.Name == "Watch" && method.IsStatic && !method.HasGenericParameters &&
-                method.ReturnType.FullName == actionType && method.Parameters.Count == 3 &&
+                method.ReturnType.FullName == "Reactive.Runtime.StopFunc" && method.Parameters.Count == 3 &&
                 method.Parameters[0].ParameterType.FullName == actionType &&
                 method.Parameters[1].ParameterType.MetadataType == MetadataType.Boolean &&
                 method.Parameters[2].ParameterType.MetadataType == MetadataType.Boolean));

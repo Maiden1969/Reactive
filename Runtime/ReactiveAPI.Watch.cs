@@ -6,7 +6,7 @@ namespace Reactive.Runtime
 {
     public static partial class ReactiveAPI
     {
-        public static Action Watch([NotNull] Action func, bool batched = false, bool beforeChange = false)
+        public static StopFunc Watch([NotNull] Action func, bool batched = false, bool beforeChange = false)
         {
             if (func == null) throw new ArgumentNullException(nameof(func));
 
@@ -22,31 +22,31 @@ namespace Reactive.Runtime
             }, batched);
 
             SubscribeWatch(e, dependencies, func);
-            return () =>
+            return new StopFunc(() =>
             {
                 if (dependencies == null) return;
                 UnsubscribeWatch(e, dependencies);
                 e = null;
                 dependencies = null;
                 func = null;
-            };
+            });
         }
 
-        public static Action Watch<T>([NotNull] Func<T> data, [NotNull] Action effect,
+        public static StopFunc Watch<T>([NotNull] Func<T> data, [NotNull] Action effect,
             bool batched = false, bool runImmediately = false, bool beforeChange = false) =>
             WatchValues(data, effect, (_, _) => effect(), batched, runImmediately, beforeChange);
 
-        public static Action Watch<T>([NotNull] Func<T> data, [NotNull] Action<T> effect,
+        public static StopFunc Watch<T>([NotNull] Func<T> data, [NotNull] Action<T> effect,
             bool batched = false, bool runImmediately = false, bool beforeChange = false) =>
             WatchValues(data, effect, (previous, next) => effect(beforeChange ? next : previous),
                 batched, runImmediately, beforeChange);
 
         // The callback receives (oldValue, newValue). The initial run passes the current value for both.
-        public static Action Watch<T>([NotNull] Func<T> data, [NotNull] Action<T, T> effect,
+        public static StopFunc Watch<T>([NotNull] Func<T> data, [NotNull] Action<T, T> effect,
             bool batched = false, bool runImmediately = false, bool beforeChange = false) =>
             WatchValues(data, effect, effect, batched, runImmediately, beforeChange);
 
-        private static Action WatchValues<T>(Func<T> data, Delegate effect, Action<T, T> invoke,
+        private static StopFunc WatchValues<T>(Func<T> data, Delegate effect, Action<T, T> invoke,
             bool batched, bool runImmediately, bool beforeChange)
         {
             if (data == null) throw new ArgumentNullException(nameof(data));
@@ -73,7 +73,7 @@ namespace Reactive.Runtime
             }, batched);
 
             SubscribeWatch(watcher, dependencies, effect);
-            return () =>
+            return new StopFunc(() =>
             {
                 if (dependencies == null) return;
                 UnsubscribeWatch(watcher, dependencies);
@@ -82,96 +82,96 @@ namespace Reactive.Runtime
                 previous = default;
                 data = null;
                 invoke = null;
-            };
+            });
         }
 
-        public static Action Watch<T1, T2>(Func<(T1, T2)> data, Action effect,
+        public static StopFunc Watch<T1, T2>(Func<(T1, T2)> data, Action effect,
             bool batched = false, bool runImmediately = false, bool beforeChange = false) =>
             Watch<(T1, T2)>(data, effect, batched, runImmediately, beforeChange);
 
-        public static Action Watch<T1, T2>(Func<(T1, T2)> data, Action<(T1, T2)> effect,
+        public static StopFunc Watch<T1, T2>(Func<(T1, T2)> data, Action<(T1, T2)> effect,
             bool batched = false, bool runImmediately = false, bool beforeChange = false) =>
             Watch<(T1, T2)>(data, effect, batched, runImmediately, beforeChange);
 
-        public static Action Watch<T1, T2>(Func<(T1, T2)> data, Action<(T1, T2), (T1, T2)> effect,
+        public static StopFunc Watch<T1, T2>(Func<(T1, T2)> data, Action<(T1, T2), (T1, T2)> effect,
             bool batched = false, bool runImmediately = false, bool beforeChange = false) =>
             Watch<(T1, T2)>(data, effect, batched, runImmediately, beforeChange);
 
-        public static Action Watch<T1, T2, T3>(Func<(T1, T2, T3)> data, Action effect,
+        public static StopFunc Watch<T1, T2, T3>(Func<(T1, T2, T3)> data, Action effect,
             bool batched = false, bool runImmediately = false, bool beforeChange = false) =>
             Watch<(T1, T2, T3)>(data, effect, batched, runImmediately, beforeChange);
 
-        public static Action Watch<T1, T2, T3>(Func<(T1, T2, T3)> data, Action<(T1, T2, T3)> effect,
+        public static StopFunc Watch<T1, T2, T3>(Func<(T1, T2, T3)> data, Action<(T1, T2, T3)> effect,
             bool batched = false, bool runImmediately = false, bool beforeChange = false) =>
             Watch<(T1, T2, T3)>(data, effect, batched, runImmediately, beforeChange);
 
-        public static Action Watch<T1, T2, T3>(Func<(T1, T2, T3)> data, Action<(T1, T2, T3), (T1, T2, T3)> effect,
+        public static StopFunc Watch<T1, T2, T3>(Func<(T1, T2, T3)> data, Action<(T1, T2, T3), (T1, T2, T3)> effect,
             bool batched = false, bool runImmediately = false, bool beforeChange = false) =>
             Watch<(T1, T2, T3)>(data, effect, batched, runImmediately, beforeChange);
 
-        public static Action Watch<T1, T2, T3, T4>(Func<(T1, T2, T3, T4)> data, Action effect,
+        public static StopFunc Watch<T1, T2, T3, T4>(Func<(T1, T2, T3, T4)> data, Action effect,
             bool batched = false, bool runImmediately = false, bool beforeChange = false) =>
             Watch<(T1, T2, T3, T4)>(data, effect, batched, runImmediately, beforeChange);
 
-        public static Action Watch<T1, T2, T3, T4>(Func<(T1, T2, T3, T4)> data, Action<(T1, T2, T3, T4)> effect,
+        public static StopFunc Watch<T1, T2, T3, T4>(Func<(T1, T2, T3, T4)> data, Action<(T1, T2, T3, T4)> effect,
             bool batched = false, bool runImmediately = false, bool beforeChange = false) =>
             Watch<(T1, T2, T3, T4)>(data, effect, batched, runImmediately, beforeChange);
 
-        public static Action Watch<T1, T2, T3, T4>(Func<(T1, T2, T3, T4)> data, Action<(T1, T2, T3, T4), (T1, T2, T3, T4)> effect,
+        public static StopFunc Watch<T1, T2, T3, T4>(Func<(T1, T2, T3, T4)> data, Action<(T1, T2, T3, T4), (T1, T2, T3, T4)> effect,
             bool batched = false, bool runImmediately = false, bool beforeChange = false) =>
             Watch<(T1, T2, T3, T4)>(data, effect, batched, runImmediately, beforeChange);
 
-        public static Action Watch<T1, T2, T3, T4, T5>(Func<(T1, T2, T3, T4, T5)> data, Action effect,
+        public static StopFunc Watch<T1, T2, T3, T4, T5>(Func<(T1, T2, T3, T4, T5)> data, Action effect,
             bool batched = false, bool runImmediately = false, bool beforeChange = false) =>
             Watch<(T1, T2, T3, T4, T5)>(data, effect, batched, runImmediately, beforeChange);
 
-        public static Action Watch<T1, T2, T3, T4, T5>(Func<(T1, T2, T3, T4, T5)> data, Action<(T1, T2, T3, T4, T5)> effect,
+        public static StopFunc Watch<T1, T2, T3, T4, T5>(Func<(T1, T2, T3, T4, T5)> data, Action<(T1, T2, T3, T4, T5)> effect,
             bool batched = false, bool runImmediately = false, bool beforeChange = false) =>
             Watch<(T1, T2, T3, T4, T5)>(data, effect, batched, runImmediately, beforeChange);
 
-        public static Action Watch<T1, T2, T3, T4, T5>(Func<(T1, T2, T3, T4, T5)> data,
+        public static StopFunc Watch<T1, T2, T3, T4, T5>(Func<(T1, T2, T3, T4, T5)> data,
             Action<(T1, T2, T3, T4, T5), (T1, T2, T3, T4, T5)> effect,
             bool batched = false, bool runImmediately = false, bool beforeChange = false) =>
             Watch<(T1, T2, T3, T4, T5)>(data, effect, batched, runImmediately, beforeChange);
 
-        public static Action Watch<T1, T2, T3, T4, T5, T6>(Func<(T1, T2, T3, T4, T5, T6)> data, Action effect,
+        public static StopFunc Watch<T1, T2, T3, T4, T5, T6>(Func<(T1, T2, T3, T4, T5, T6)> data, Action effect,
             bool batched = false, bool runImmediately = false, bool beforeChange = false) =>
             Watch<(T1, T2, T3, T4, T5, T6)>(data, effect, batched, runImmediately, beforeChange);
 
-        public static Action Watch<T1, T2, T3, T4, T5, T6>(Func<(T1, T2, T3, T4, T5, T6)> data,
+        public static StopFunc Watch<T1, T2, T3, T4, T5, T6>(Func<(T1, T2, T3, T4, T5, T6)> data,
             Action<(T1, T2, T3, T4, T5, T6)> effect,
             bool batched = false, bool runImmediately = false, bool beforeChange = false) =>
             Watch<(T1, T2, T3, T4, T5, T6)>(data, effect, batched, runImmediately, beforeChange);
 
-        public static Action Watch<T1, T2, T3, T4, T5, T6>(Func<(T1, T2, T3, T4, T5, T6)> data,
+        public static StopFunc Watch<T1, T2, T3, T4, T5, T6>(Func<(T1, T2, T3, T4, T5, T6)> data,
             Action<(T1, T2, T3, T4, T5, T6), (T1, T2, T3, T4, T5, T6)> effect,
             bool batched = false, bool runImmediately = false, bool beforeChange = false) =>
             Watch<(T1, T2, T3, T4, T5, T6)>(data, effect, batched, runImmediately, beforeChange);
 
-        public static Action Watch<T1, T2, T3, T4, T5, T6, T7>(Func<(T1, T2, T3, T4, T5, T6, T7)> data, Action effect,
+        public static StopFunc Watch<T1, T2, T3, T4, T5, T6, T7>(Func<(T1, T2, T3, T4, T5, T6, T7)> data, Action effect,
             bool batched = false, bool runImmediately = false, bool beforeChange = false) =>
             Watch<(T1, T2, T3, T4, T5, T6, T7)>(data, effect, batched, runImmediately, beforeChange);
 
-        public static Action Watch<T1, T2, T3, T4, T5, T6, T7>(Func<(T1, T2, T3, T4, T5, T6, T7)> data,
+        public static StopFunc Watch<T1, T2, T3, T4, T5, T6, T7>(Func<(T1, T2, T3, T4, T5, T6, T7)> data,
             Action<(T1, T2, T3, T4, T5, T6, T7)> effect,
             bool batched = false, bool runImmediately = false, bool beforeChange = false) =>
             Watch<(T1, T2, T3, T4, T5, T6, T7)>(data, effect, batched, runImmediately, beforeChange);
 
-        public static Action Watch<T1, T2, T3, T4, T5, T6, T7>(Func<(T1, T2, T3, T4, T5, T6, T7)> data,
+        public static StopFunc Watch<T1, T2, T3, T4, T5, T6, T7>(Func<(T1, T2, T3, T4, T5, T6, T7)> data,
             Action<(T1, T2, T3, T4, T5, T6, T7), (T1, T2, T3, T4, T5, T6, T7)> effect,
             bool batched = false, bool runImmediately = false, bool beforeChange = false) =>
             Watch<(T1, T2, T3, T4, T5, T6, T7)>(data, effect, batched, runImmediately, beforeChange);
 
-        public static Action Watch<T1, T2, T3, T4, T5, T6, T7, T8>(Func<(T1, T2, T3, T4, T5, T6, T7, T8)> data, Action effect,
+        public static StopFunc Watch<T1, T2, T3, T4, T5, T6, T7, T8>(Func<(T1, T2, T3, T4, T5, T6, T7, T8)> data, Action effect,
             bool batched = false, bool runImmediately = false, bool beforeChange = false) =>
             Watch<(T1, T2, T3, T4, T5, T6, T7, T8)>(data, effect, batched, runImmediately, beforeChange);
 
-        public static Action Watch<T1, T2, T3, T4, T5, T6, T7, T8>(Func<(T1, T2, T3, T4, T5, T6, T7, T8)> data,
+        public static StopFunc Watch<T1, T2, T3, T4, T5, T6, T7, T8>(Func<(T1, T2, T3, T4, T5, T6, T7, T8)> data,
             Action<(T1, T2, T3, T4, T5, T6, T7, T8)> effect,
             bool batched = false, bool runImmediately = false, bool beforeChange = false) =>
             Watch<(T1, T2, T3, T4, T5, T6, T7, T8)>(data, effect, batched, runImmediately, beforeChange);
 
-        public static Action Watch<T1, T2, T3, T4, T5, T6, T7, T8>(Func<(T1, T2, T3, T4, T5, T6, T7, T8)> data,
+        public static StopFunc Watch<T1, T2, T3, T4, T5, T6, T7, T8>(Func<(T1, T2, T3, T4, T5, T6, T7, T8)> data,
             Action<(T1, T2, T3, T4, T5, T6, T7, T8), (T1, T2, T3, T4, T5, T6, T7, T8)> effect,
             bool batched = false, bool runImmediately = false, bool beforeChange = false) =>
             Watch<(T1, T2, T3, T4, T5, T6, T7, T8)>(data, effect, batched, runImmediately, beforeChange);

@@ -86,7 +86,7 @@ namespace Reactive.Runtime
             }
         }
 
-        private static Action WatchBefore(Action callback)
+        private static StopFunc WatchBefore(Action callback)
         {
             var dependencies = ReadBefore(() => CollectDependencies(callback, true));
             Effect watcher = null;
@@ -96,10 +96,10 @@ namespace Reactive.Runtime
                 ActiveChange.OnSuccess(() => UpdateDependencies(watcher, ref dependencies, current));
             }, batched: false, isComputedInvalidator: false, beforeChange: true);
             SubscribeWatch(watcher, dependencies, callback);
-            return () => StopBefore(watcher, ref dependencies);
+            return new StopFunc(() => StopBefore(watcher, ref dependencies));
         }
 
-        private static Action WatchBeforeValues<T>(Func<T> read, Delegate callback,
+        private static StopFunc WatchBeforeValues<T>(Func<T> read, Delegate callback,
             Action<T, T> invoke, bool runImmediately)
         {
             var (dependencies, initial) = ReadBefore(() => CollectDependencies(read));
@@ -115,7 +115,7 @@ namespace Reactive.Runtime
                 ActiveChange.OnSuccess(() => UpdateDependencies(watcher, ref dependencies, current));
             }, batched: false, isComputedInvalidator: false, beforeChange: true);
             SubscribeWatch(watcher, dependencies, callback);
-            return () => StopBefore(watcher, ref dependencies);
+            return new StopFunc(() => StopBefore(watcher, ref dependencies));
         }
 
         private static void StopBefore(Effect watcher, ref HashSet<ReactiveDependency> dependencies)

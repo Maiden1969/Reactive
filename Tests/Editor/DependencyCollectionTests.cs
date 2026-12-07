@@ -58,9 +58,9 @@ namespace Reactive.Tests
                     model.A = 7;
                     CollectionAssert.AreEqual(new[] { 4, 5, 6, 7 }, values);
                 }
-                finally { outer(); }
+                finally { outer.Stop(); }
             }
-            finally { stop(); }
+            finally { stop.Stop(); }
         }
 
         [Test]
@@ -68,13 +68,13 @@ namespace Reactive.Tests
         {
             var model = new Model();
             var values = new List<int>();
-            Action stop = null;
+            StopFunc stop = null;
             stop = ReactiveAPI.Watch(() =>
             {
                 int value = model.A;
                 values.Add(value);
                 if (value == 1) model.A = 2;
-                if (value == 2) stop();
+                if (value == 2) stop.Stop();
                 _ = model.B;
             }, false);
             try
@@ -84,20 +84,39 @@ namespace Reactive.Tests
                 model.B = 4;
                 CollectionAssert.AreEqual(new[] { 0, 1, 2 }, values);
             }
-            finally { stop(); }
+            finally { stop.Stop(); }
+        }
+
+        [Test]
+        public void StopAliasesInvokeCancellationOnlyOnce()
+        {
+            int calls = 0;
+            StopFunc stop = null;
+            stop = new StopFunc(() =>
+            {
+                calls++;
+                stop.Kill();
+                throw new InvalidOperationException();
+            });
+
+            Assert.Throws<InvalidOperationException>(stop.Call);
+            stop.Stop();
+            stop.Call();
+            stop.Kill();
+            Assert.That(calls, Is.EqualTo(1));
         }
 
         [Test]
         public void DispatchUsesTheSubscribersPresentAtTheStartOfEachWrite()
         {
             var model = new Model();
-            Action stopSecond = null;
-            Action stopThird = null;
+            StopFunc stopSecond = null;
+            StopFunc stopThird = null;
             var order = new List<string>();
             var stopFirst = ReactiveAPI.Watch(() => model.A, () =>
             {
                 order.Add("first");
-                stopSecond();
+                stopSecond.Stop();
                 stopThird ??= ReactiveAPI.Watch(() => model.A, () => order.Add("third"), false);
             }, false);
             stopSecond = ReactiveAPI.Watch(() => model.A, () => order.Add("second"), false);
@@ -107,7 +126,7 @@ namespace Reactive.Tests
                 model.A = 2;
                 CollectionAssert.AreEqual(new[] { "first", "first", "third" }, order);
             }
-            finally { stopFirst(); stopSecond(); stopThird?.Invoke(); }
+            finally { stopFirst.Stop(); stopSecond.Stop(); stopThird?.Stop(); }
         }
 
         [Test]
@@ -127,7 +146,7 @@ namespace Reactive.Tests
                 model.Items[2] = 9;
                 CollectionAssert.AreEqual(new[] { (1, 1), (1, 4), (4, 5), (5, 4), (4, 5) }, values);
             }
-            finally { stop(); }
+            finally { stop.Stop(); }
         }
 
         private sealed class CustomListModel
@@ -156,7 +175,7 @@ namespace Reactive.Tests
                 model.Items[1] = 4;
                 CollectionAssert.AreEqual(new[] { 10, 5 }, values);
             }
-            finally { stop(); }
+            finally { stop.Stop(); }
         }
 
         [Test]
@@ -177,7 +196,7 @@ namespace Reactive.Tests
                 model.B = 3;
                 CollectionAssert.AreEqual(new[] { (2, 2), (2, 3) }, values);
             }
-            finally { stop(); }
+            finally { stop.Stop(); }
         }
 
         [Test]

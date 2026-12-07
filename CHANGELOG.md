@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- Return `StopFunc` from `Watch` and `WatchList`. Store the handle as `StopFunc` and replace `stop()` with `stop.Stop()`. `Call()` and `Kill()` are aliases.
+
 ## [0.5.0]
 
 - Change single-argument Watch callbacks to receive the upcoming value before a write and the previous observed value after a write. This also applies to tuple overloads.

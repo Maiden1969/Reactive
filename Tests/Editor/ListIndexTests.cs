@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using Reactive.Runtime;
@@ -34,7 +33,7 @@ namespace Reactive.Tests
             }
             finally
             {
-                stop();
+                stop.Stop();
             }
         }
 
@@ -42,11 +41,11 @@ namespace Reactive.Tests
         public void StoppingPreviousWatcherDuringRegistrationPreservesTheNewSubscription()
         {
             var model = new Model();
-            Action previous = ReactiveAPI.Watch(() => model.Items[0], () => { });
+            StopFunc previous = ReactiveAPI.Watch(() => model.Items[0], () => { });
             int calls = 0;
             var stop = ReactiveAPI.Watch(() => model.Items[0], () =>
             {
-                previous();
+                previous.Stop();
                 calls++;
             }, batched: false, runImmediately: true);
             try
@@ -56,7 +55,7 @@ namespace Reactive.Tests
             }
             finally
             {
-                stop();
+                stop.Stop();
             }
         }
     }

@@ -62,7 +62,7 @@ namespace Reactive.Runtime.Tests
                     ("before", 3, 0, 3), ("after", 3, 0, 0)
                 }, calls);
             }
-            finally { before(); after(); }
+            finally { before.Stop(); after.Stop(); }
         }
 
         [Test]
@@ -81,7 +81,7 @@ namespace Reactive.Runtime.Tests
                 CollectionAssert.AreEqual(new[] { (3, 3), (5, 3), (8, 5) }, beforeValues);
                 CollectionAssert.AreEqual(new[] { (3, 5), (5, 8) }, afterValues);
             }
-            finally { before(); after(); }
+            finally { before.Stop(); after.Stop(); }
         }
 
         [Test]
@@ -99,7 +99,7 @@ namespace Reactive.Runtime.Tests
                 model.B = 1;
                 CollectionAssert.AreEqual(new[] { (0, 1, 0) }, calls);
             }
-            finally { stop(); }
+            finally { stop.Stop(); }
         }
 
         [Test]
@@ -116,7 +116,7 @@ namespace Reactive.Runtime.Tests
                 Assert.That(model.Doubled, Is.EqualTo(4));
                 CollectionAssert.AreEqual(new[] { (0, 4, 0) }, calls);
             }
-            finally { stop(); }
+            finally { stop.Stop(); }
         }
 
         [Test]
@@ -132,12 +132,12 @@ namespace Reactive.Runtime.Tests
             try
             {
                 model.H = 8;
-                stopAction();
+                stopAction.Stop();
                 model.H = 9;
                 CollectionAssert.AreEqual(new[] { 0, 0 }, reads);
                 Assert.That(upcoming, Is.EqualTo(9));
             }
-            finally { stopTuple(); stopAction(); }
+            finally { stopTuple.Stop(); stopAction.Stop(); }
         }
 
         [Test]
@@ -161,7 +161,7 @@ namespace Reactive.Runtime.Tests
                 CollectionAssert.AreEqual(new[] { new[] { 1, 2 }, new[] { 3, 1, 2 } }, oldLists);
                 CollectionAssert.AreEqual(new[] { ((2, 1), (3, 3)), ((3, 3), (1, 7)) }, changes);
             }
-            finally { stopList(); stopSelector(); }
+            finally { stopList.Stop(); stopSelector.Stop(); }
         }
 
         [Test]
@@ -179,7 +179,7 @@ namespace Reactive.Runtime.Tests
                 model.Changed -= handler;
                 CollectionAssert.AreEqual(new[] { (0, 1, 0), (1, 0, 1) }, calls);
             }
-            finally { stop(); }
+            finally { stop.Stop(); }
         }
 
         [Test]
@@ -193,7 +193,7 @@ namespace Reactive.Runtime.Tests
                 Assert.That(model.A, Is.Zero);
                 Assert.That(model.B, Is.Zero);
             }
-            finally { failure(); }
+            finally { failure.Stop(); }
             model.A = 1;
             Assert.That(model.A, Is.EqualTo(1));
         }
@@ -230,7 +230,7 @@ namespace Reactive.Runtime.Tests
                 Assert.That(model.SyncCalls, Is.EqualTo(3));
                 Assert.That(model.BeforeValues.Count, Is.EqualTo(3));
             }
-            finally { model.Stop(); stop(); }
+            finally { model.Stop(); stop.Stop(); }
         }
     }
 }

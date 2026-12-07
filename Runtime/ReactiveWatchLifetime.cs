@@ -7,9 +7,9 @@ namespace Reactive.Runtime
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static class ReactiveWatchLifetime
     {
-        private static readonly Action starting = () => { };
+        private static readonly StopFunc starting = new StopFunc(null);
 
-        public static void Start(ref Action subscription, Action callback, bool batched, bool beforeChange)
+        public static void Start(ref StopFunc subscription, Action callback, bool batched, bool beforeChange)
         {
             if (subscription != null)
                 return;
@@ -22,7 +22,7 @@ namespace Reactive.Runtime
                 if (ReferenceEquals(subscription, starting))
                     subscription = stop;
                 else
-                    stop();
+                    stop.Stop();
             }
             catch
             {
@@ -32,11 +32,11 @@ namespace Reactive.Runtime
             }
         }
 
-        public static void Stop(ref Action subscription)
+        public static void Stop(ref StopFunc subscription)
         {
             var stop = subscription;
             subscription = null;
-            stop?.Invoke();
+            stop?.Stop();
         }
     }
 }
