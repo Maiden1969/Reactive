@@ -20,6 +20,7 @@ namespace Reactive.Runtime
             legacyTracking = false;
             ResetComputed();
             ReactiveLists.Reset();
+            ReactiveKeyedCollections.Reset();
 #if UNITY_EDITOR
             ReactiveGraphDebug.Reset();
 #endif

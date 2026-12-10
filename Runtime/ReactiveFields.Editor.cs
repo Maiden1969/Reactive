@@ -208,8 +208,12 @@ namespace Reactive.Runtime
             var value = (T)field.GetValue(owner);
             bool changed = !ReactiveEquality<T>.Same(lastValue, value);
             lastValue = value;
-            return changed ? fieldDependency :
-                typeof(T).IsValueType ? null : ReactiveLists.CheckSerialized(value, ref notifications);
+            if (changed) return fieldDependency;
+            if (typeof(T).IsValueType) return null;
+
+            var collection = (object)value;
+            ReactiveKeyedCollections.CheckSerialized(collection, ref notifications);
+            return ReactiveLists.CheckSerialized(collection, ref notifications);
         }
 
         internal void Record(T value) => lastValue = value;

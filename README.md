@@ -20,7 +20,7 @@ To install from OpenUPM, add this scoped registry under **Edit → Project Setti
 
 In **Window → Package Manager**, choose **Install package by name** and enter `com.poi.reactive`.
 
-To install from GitHub, choose **Install package from git URL** and enter `https://github.com/Maiden1969/Reactive.git#v0.7.0`.
+To install from GitHub, choose **Install package from git URL** and enter `https://github.com/Maiden1969/Reactive.git#v0.8.0`.
 
 ## Watch an expression
 
@@ -74,6 +74,47 @@ Use **Tools → Reactive → Dependency Graph** in the Unity Editor to inspect a
 By default, watchers run synchronously after each change. Pass `batched: true` to coalesce changes until the next flush. For method annotations, add `[Batched]` to opt in. Migrate `isDeferred: true` and `[Deferred]` to `batched: true` and `[Batched]`, and remove `[Immediate]`. Add batching explicitly to existing calls that relied on the former default.
 
 As of 0.5.0, existing single-argument callbacks that need the new value after a write should use `(_, newValue) => ...`. To keep receiving the old value before a write, use `(oldValue, _) => ...`.
+
+## Watch sets and dictionaries
+
+Mark a `HashSet<T>`, `ISet<T>`, `Dictionary<TKey, TValue>`, or `IDictionary<TKey, TValue>` field with `[Reactive]`. The interface fields support standard `HashSet<T>` and `Dictionary<TKey, TValue>` instances and Reactive's serialized variants. The collection's comparer determines which members or keys share a dependency.
+
+```csharp
+[Reactive] private ISet<string> tags = new HashSet<string>();
+[Reactive] private IDictionary<string, int> scores = new Dictionary<string, int>();
+
+void StartWatching()
+{
+    ReactiveAPI.Watch(() => tags.Contains("VIP"), RefreshBadge);
+    ReactiveAPI.Watch(
+        () => scores.TryGetValue("Alice", out int score) ? (int?)score : null,
+        RefreshAliceScore);
+}
+```
+
+`Contains` on a set and `ContainsKey` on a dictionary track membership. A dictionary indexer or `TryGetValue` tracks the value at one key. Use `TryGetValue` when the key may be absent. Count and enumeration also track changes. Evaluating a dictionary's `Keys` or `Values` inside the watch tracks the key set or dictionary contents, respectively.
+
+To watch the entire collection, use `WatchSet` or `WatchDictionary`:
+
+```csharp
+var stopTags = ReactiveAPI.WatchSet(() => tags, current => RenderTags(current));
+var stopScores = ReactiveAPI.WatchDictionary(() => scores, RefreshLeaderboard, batched: true);
+```
+
+These methods accept a parameterless callback or a callback that receives the current collection. Like `WatchList`, they track both field replacement and in-place changes, return a `StopFunc`, and accept `batched` and `runImmediately`. Set and dictionary edits notify after the write. A write must go through a supported call in a woven assembly.
+
+### Serialize sets and dictionaries in Unity
+
+Use the collection types from `Reactive.Runtime` when you want Unity to save the contents of a field:
+
+```csharp
+[SerializeField, Reactive] private SerializedDictionary<string, int> scores = new();
+[SerializeField, Reactive] private SerializedHashSet<string> tags = new();
+```
+
+In the Inspector, edit **Entries** on a dictionary or **Items** on a set. A dictionary row stores its key and value together. When Unity loads the data, the first row for each key supplies the value and null keys are skipped. A set retains one member per equality group. Keys, values, and members must be supported by Unity's serializer. A comparer passed in code applies to that instance and is outside the serialized data.
+
+The types inherit the standard collection APIs and work with `Watch`, `WatchDictionary`, and `WatchSet`. Inspector edits to observed fields notify after Unity restores the contents. A dictionary value edit wakes the affected key's value watchers, but leaves key-presence and count watchers alone. The entry-list design is inspired by [ayellowpaper/SerializedDictionary](https://github.com/ayellowpaper/SerializedDictionary).
 
 ## Observe a change before it is applied
 

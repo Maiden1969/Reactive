@@ -94,8 +94,9 @@ namespace Unity.Reactive.CodeGen
                 changed |= AddAccessor(module, field, observed, true, false, generated, diagnostics);
             }
 
-            var listMethods = module.Assembly.Name.Name == RuntimeAssembly ? null :
+            var collectionMethods = module.Assembly.Name.Name == RuntimeAssembly ? null :
                 GetRuntimeType(module, "Reactive.Runtime.ReactiveLists").Methods
+                    .Concat(GetRuntimeType(module, "Reactive.Runtime.ReactiveKeyedCollections").Methods)
                     .Where(m => m.IsPublic && m.HasGenericParameters).ToDictionary(m => m.Name);
 
             foreach (var method in types.SelectMany(type => type.Methods))
@@ -105,8 +106,8 @@ namespace Unity.Reactive.CodeGen
 
                 changed |= RewriteImmutableAccesses(method, immutableTypes, diagnostics, out var rawReads);
                 changed |= RewriteAccesses(method, diagnostics, rawReads);
-                if (listMethods != null)
-                    changed |= RewriteListCalls(method, listMethods);
+                if (collectionMethods != null)
+                    changed |= RewriteCollectionCalls(method, collectionMethods);
             }
 
             foreach (var type in types)
@@ -238,15 +239,31 @@ namespace Unity.Reactive.CodeGen
                 il.Emit(OpCodes.Call, readProjected);
             }
 
-            if (!isSetter && field.FieldType is GenericInstanceType list &&
-                list.ElementType.FullName is "System.Collections.Generic.List`1" or "System.Collections.Generic.IList`1")
+            if (!isSetter && field.FieldType is GenericInstanceType collection)
             {
-                var lists = GetRuntimeType(module, "Reactive.Runtime.ReactiveLists");
-                string register = validate ? "RegisterSerialized" : "Register";
-                var call = new GenericInstanceMethod(module.ImportReference(lists.Methods.Single(m => m.Name == register)));
-                call.GenericArguments.Add(list.GenericArguments[0]);
-                il.Emit(OpCodes.Dup);
-                il.Emit(OpCodes.Call, call);
+                var (runtime, register) = collection.ElementType.FullName switch
+                {
+                    "System.Collections.Generic.List`1" or "System.Collections.Generic.IList`1" =>
+                        ("Reactive.Runtime.ReactiveLists", validate ? "RegisterSerialized" : "Register"),
+                    "System.Collections.Generic.HashSet`1" or "System.Collections.Generic.ISet`1" =>
+                        ("Reactive.Runtime.ReactiveKeyedCollections", "RegisterSet"),
+                    "Reactive.Runtime.SerializedHashSet`1" =>
+                        ("Reactive.Runtime.ReactiveKeyedCollections", validate ? "RegisterSerializedSet" : "RegisterSet"),
+                    "System.Collections.Generic.Dictionary`2" or "System.Collections.Generic.IDictionary`2" =>
+                        ("Reactive.Runtime.ReactiveKeyedCollections", "RegisterDictionary"),
+                    "Reactive.Runtime.SerializedDictionary`2" =>
+                        ("Reactive.Runtime.ReactiveKeyedCollections", validate ? "RegisterSerializedDictionary" : "RegisterDictionary"),
+                    _ => (null, null)
+                };
+                if (runtime != null)
+                {
+                    var helpers = GetRuntimeType(module, runtime);
+                    var call = new GenericInstanceMethod(module.ImportReference(helpers.Methods.Single(m => m.Name == register)));
+                    foreach (var argument in collection.GenericArguments)
+                        call.GenericArguments.Add(argument);
+                    il.Emit(OpCodes.Dup);
+                    il.Emit(OpCodes.Call, call);
+                }
             }
 
             il.Emit(OpCodes.Ret);

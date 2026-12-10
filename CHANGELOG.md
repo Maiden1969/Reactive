@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.0]
+
+- Track individual members of reactive `HashSet<T>` and keys of reactive `Dictionary<TKey, TValue>`, including through their generic interfaces. Track collection counts and enumeration separately.
+- Add `WatchSet` and `WatchDictionary` for watching whole collections.
+- Add `SerializedDictionary<TKey, TValue>` and `SerializedHashSet<T>` for Unity serialization and Inspector editing.
+- Notify watchers after Inspector edits to reactive serialized sets and dictionaries.
+- Highlight serialized `[Reactive]` field names in Vue green in the Inspector, with a compact badge when a field label cannot be styled.
+
 ## [0.7.0]
 
 - Use `WatchGetter<T>` and the `WatchHandler` delegate family for `Watch` and `WatchList`. Two-argument callbacks use `WatchHandler<T, T>` and receive `(oldValue, newValue)`. Existing lambdas and matching method groups still work. Wrap a delegate value of another type in a lambda.

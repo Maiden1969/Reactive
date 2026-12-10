@@ -272,8 +272,20 @@ namespace Reactive.Runtime
 
         public static int ICollectionCount<T>(ICollection<T> list)
         {
-            TrackCount(list);
-            return list is IList<T> indexed ? Project(indexed)?.Count ?? list.Count : list.Count;
+            if (list is IList<T> indexed)
+            {
+                TrackCount(list);
+                return Project(indexed)?.Count ?? list.Count;
+            }
+            ReactiveKeyedCollections.TrackCount(list);
+            return list.Count;
+        }
+
+        public static bool ICollectionContains<T>(ICollection<T> collection, T item)
+        {
+            bool contains = collection.Contains(item);
+            ReactiveKeyedCollections.TrackContains(collection, item);
+            return contains;
         }
 
         public static T IListItem<T>(IList<T> list, int index)
@@ -285,14 +297,20 @@ namespace Reactive.Runtime
 
         public static IEnumerator<T> IEnumerableEnumerate<T>(IEnumerable<T> list)
         {
-            TrackVersion(list);
-            var projected = list is IList<T> indexed ? Project(indexed) : null;
-            return projected == null ? list.GetEnumerator() : projected.GetEnumerator();
+            if (list is IList<T> indexed)
+            {
+                TrackVersion(list);
+                var projected = Project(indexed);
+                return projected == null ? list.GetEnumerator() : projected.GetEnumerator();
+            }
+            ReactiveKeyedCollections.TrackContents(list);
+            return list.GetEnumerator();
         }
 
         public static void ICollectionAdd<T>(ICollection<T> list, T item)
         {
             if (list is IList<T> indexed) BeforeEdit(indexed, Edit.Add, 0, item);
+            else if (ReactiveKeyedCollections.TryAdd(list, item)) return;
             list.Add(item);
             Changed(list, Edit.Add, 0, item);
         }
@@ -314,6 +332,7 @@ namespace Reactive.Runtime
         public static bool ICollectionRemove<T>(ICollection<T> list, T item)
         {
             if (list is IList<T> indexed) BeforeEdit(indexed, Edit.Remove, 0, item);
+            else if (ReactiveKeyedCollections.TryRemove(list, item, out bool removed)) return removed;
             if (!list.Remove(item)) return false;
             Changed(list, Edit.Remove, 0, item);
             return true;
@@ -322,6 +341,7 @@ namespace Reactive.Runtime
         public static void ICollectionClear<T>(ICollection<T> list)
         {
             if (list is IList<T> indexed) BeforeEdit(indexed, Edit.Clear, 0, default);
+            else if (ReactiveKeyedCollections.TryClear(list)) return;
             bool notify = list != null && lists.TryGetValue(list, out _) && list.Count != 0;
             list.Clear();
             if (notify) Changed(list, Edit.Clear, 0, default(T));
