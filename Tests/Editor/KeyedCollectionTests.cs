@@ -11,10 +11,10 @@ namespace Reactive.Tests
     {
         private sealed class Model
         {
-            [Reactive] public HashSet<string> Tags = new(StringComparer.OrdinalIgnoreCase);
-            [Reactive] public ISet<string> SharedTags = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            [Reactive] public Dictionary<string, int> Scores = new(StringComparer.OrdinalIgnoreCase);
-            [Reactive] public IDictionary<string, int> SharedScores = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            [Reactive] public ReactiveHashSet<string> Tags = new(StringComparer.OrdinalIgnoreCase);
+            [Reactive] public ISet<string> SharedTags = new ReactiveHashSet<string>(StringComparer.OrdinalIgnoreCase);
+            [Reactive] public ReactiveDictionary<string, int> Scores = new(StringComparer.OrdinalIgnoreCase);
+            [Reactive] public IDictionary<string, int> SharedScores = new ReactiveDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         }
 
         [Test]
@@ -76,8 +76,8 @@ namespace Reactive.Tests
 
                 CollectionAssert.AreEqual(new[] { true, false }, first);
                 CollectionAssert.AreEqual(new[] { false, true, false }, second);
-                Assert.That(countReads, Is.EqualTo(3));
-                Assert.That(iterations, Is.EqualTo(4));
+                Assert.That(countReads, Is.EqualTo(5));
+                Assert.That(iterations, Is.EqualTo(5));
             }
             finally { a.Stop(); b.Stop(); count.Stop(); contents.Stop(); }
         }
@@ -177,7 +177,7 @@ namespace Reactive.Tests
                 model.Scores.Clear();
                 Assert.That(absentReads, Is.EqualTo(1));
 
-                model.Scores = new Dictionary<string, int> { ["Alice"] = 4 };
+                model.Scores = new ReactiveDictionary<string, int> { ["Alice"] = 4 };
                 old.Add("Alice", 10);
                 model.Scores.Remove("Alice");
                 ((ICollection<KeyValuePair<string, int>>)model.SharedScores).Clear();
@@ -188,12 +188,12 @@ namespace Reactive.Tests
         }
 
         [Test]
-        public void WatchSetReportsContentChangesAndFollowsTheCurrentCollection()
+        public void WholeSetReportsContentChangesAndFollowsTheCurrentCollection()
         {
             var model = new Model();
             var original = model.SharedTags;
             var reported = new List<ISet<string>>();
-            var stop = ReactiveAPI.WatchSet(() => model.SharedTags, reported.Add, runImmediately: true);
+            var stop = ReactiveAPI.Watch(() => model.SharedTags, (_, next) => reported.Add(next), runImmediately: true);
             try
             {
                 original.Add("VIP");
@@ -203,24 +203,24 @@ namespace Reactive.Tests
 
                 model.SharedTags = null;
                 original.Add("old");
-                model.SharedTags = new HashSet<string>();
+                model.SharedTags = new ReactiveHashSet<string>();
                 model.SharedTags.Add("active");
 
                 CollectionAssert.AreEqual(
-                    new[] { original, original, original, null, model.SharedTags, model.SharedTags }, reported);
+                    new[] { original, original, original, original, null, model.SharedTags, model.SharedTags }, reported);
             }
             finally { stop.Stop(); }
 
             model.SharedTags.Clear();
-            Assert.That(reported.Count, Is.EqualTo(6));
+            Assert.That(reported.Count, Is.EqualTo(7));
         }
 
         [Test]
-        public void WatchDictionaryWithNoArgumentsReportsValueChanges()
+        public void WholeDictionaryWithNoArgumentsReportsValueChanges()
         {
             var model = new Model();
             int calls = 0;
-            var stop = ReactiveAPI.WatchDictionary(() => model.Scores, () =>
+            var stop = ReactiveAPI.Watch(() => model.Scores, () =>
             {
                 _ = model.Tags.Count;
                 calls++;
@@ -240,27 +240,5 @@ namespace Reactive.Tests
             finally { stop.Stop(); }
         }
 
-        [UnityTest]
-        public IEnumerator WatchDictionaryBatchesWritesAndDeliversTheCurrentValue()
-        {
-            var model = new Model();
-            var values = new List<int>();
-            var stop = ReactiveAPI.WatchDictionary(() => model.SharedScores,
-                dictionary => values.Add(dictionary["Alice"]), batched: true);
-            try
-            {
-                model.SharedScores.Add("Alice", 1);
-                model.SharedScores["Alice"] = 2;
-                Assert.That(values, Is.Empty);
-                for (int i = 0; i < 5 && values.Count == 0; i++) yield return null;
-                CollectionAssert.AreEqual(new[] { 2 }, values);
-
-                model.SharedScores["Alice"] = 3;
-                stop.Stop();
-                yield return null;
-                CollectionAssert.AreEqual(new[] { 2 }, values);
-            }
-            finally { stop.Stop(); }
-        }
     }
 }

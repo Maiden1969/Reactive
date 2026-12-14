@@ -8,7 +8,7 @@ namespace Reactive.Tests
     {
         private sealed class Model
         {
-            [Reactive] public List<int> Items = new() { 1, 1, 2 };
+            [Reactive] public ReactiveList<int> Items = new() { 1, 1, 2 };
         }
 
         [Test]
@@ -17,7 +17,7 @@ namespace Reactive.Tests
             var model = new Model();
             IList<int> alias = model.Items;
             var observations = new List<int>();
-            var stop = ReactiveAPI.Watch(() => observations.Add(model.Items[0]), batched: false);
+            var stop = ReactiveAPI.Watch(() => observations.Add(model.Items[0]));
             try
             {
                 alias[2] = 9;
@@ -27,7 +27,7 @@ namespace Reactive.Tests
 
                 alias.Insert(0, 7);
                 alias.RemoveAt(0);
-                model.Items = new List<int> { 4 };
+                model.Items = new ReactiveList<int> { 4 };
                 alias[0] = 5;
                 CollectionAssert.AreEqual(new[] { 1, 7, 1, 4 }, observations);
             }
@@ -47,7 +47,7 @@ namespace Reactive.Tests
             {
                 previous.Stop();
                 calls++;
-            }, batched: false, runImmediately: true);
+            }, runImmediately: true);
             try
             {
                 model.Items[0] = 2;

@@ -23,7 +23,4 @@ namespace Reactive.Runtime
 
         public string MethodName { get; }
     }
-
-    [AttributeUsage(AttributeTargets.Method, Inherited = false)]
-    public sealed class BatchedAttribute : Attribute { }
 }

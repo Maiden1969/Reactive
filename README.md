@@ -4,7 +4,7 @@ Reactive adds change tracking to ordinary C# fields in Unity. Mark a field with 
 
 ## Install
 
-Reactive targets Unity 6.0. In Play mode, batched watchers flush at the end of the Unity PlayerLoop's `PostLateUpdate` phase. In Edit mode, they flush during the editor update.
+Reactive targets Unity 6.0.
 
 To install this source checkout, open **Window → Package Manager**, choose **Install package from disk**, and select this package's `package.json`. Package Manager resolves the Unity dependencies from the manifest.
 
@@ -20,7 +20,7 @@ To install from OpenUPM, add this scoped registry under **Edit → Project Setti
 
 In **Window → Package Manager**, choose **Install package by name** and enter `com.poi.reactive`.
 
-To install from GitHub, choose **Install package from git URL** and enter `https://github.com/Maiden1969/Reactive.git#v0.9.0`.
+To install from GitHub, choose **Install package from git URL** and enter `https://github.com/Maiden1969/Reactive.git#v0.10.0`.
 
 ## Watch an expression
 
@@ -58,7 +58,7 @@ public sealed class PlayerStats : MonoBehaviour
 }
 ```
 
-`Watch` and `WatchList` return a `StopFunc`. Call `Stop()`, `Call()`, or `Kill()` to cancel the subscription. Repeated calls have no effect.
+`Watch` returns a `StopFunc`. Call `Stop()`, `Call()`, or `Kill()` to cancel the subscription. Repeated calls have no effect.
 
 Watch accepts `WatchGetter<T>` for selectors and `WatchHandler`, `WatchHandler<T>`, or `WatchHandler<T1, T2>` for callbacks. Watch uses `WatchHandler<T, T>` to pass the old and new values of a selector. Lambdas and matching method groups are converted to these types automatically. To raise an event that uses its own delegate type, pass a lambda from inside the class that declares the event:
 
@@ -71,7 +71,7 @@ ReactiveAPI.Watch(() => rank, () =>
 
 Use **Tools → Reactive → Dependency Graph** in the Unity Editor to inspect active subscriptions.
 
-By default, watchers run synchronously after each change. Pass `batched: true` to coalesce changes until the next flush. For method annotations, add `[Batched]` to opt in. Migrate `isDeferred: true` and `[Deferred]` to `batched: true` and `[Batched]`, and remove `[Immediate]`. Add batching explicitly to existing calls that relied on the former default.
+Watchers run synchronously. Reactive does not install a PlayerLoop hook.
 
 As of 0.5.0, existing single-argument callbacks that need the new value after a write should use `(_, newValue) => ...`. To keep receiving the old value before a write, use `(oldValue, _) => ...`.
 
@@ -113,7 +113,7 @@ onDeath.Emit();
 listener.Stop();
 ```
 
-Use a selector such as `ReactiveAPI.WatchSignal(() => currentPlayer.onDamage, LogDamage)` to follow a reactive receiver. In an automatic Watch, read each signal via its boolean conversion, `IsEmitting`, `Value` or `TryGet` to subscribe. Each synchronous emission is delivered, including repeated identical payloads. A batched Watch runs once per flush with the latest payload for each emitted signal. Signals have no before-change phase.
+Use a selector such as `ReactiveAPI.WatchSignal(() => currentPlayer.onDamage, LogDamage)` to follow a reactive receiver. In an automatic Watch, read each signal via its boolean conversion, `IsEmitting`, `Value` or `TryGet` to subscribe. Each synchronous emission is delivered, including repeated identical payloads. Signals have no before-change phase.
 
 Watch selectors can return a signal directly or as a tuple element, for example `Watch(() => (onDamage, hp), Refresh)`. Each emission triggers the watcher even when hp is unchanged. Old and new values contain the signal reference, with no payload history. A callback-only Watch retains its previous dependencies during an emission so `if (onDamage || hp > 0)` continues to observe hp after the short circuit. Ordinary evaluations refresh dynamic dependencies as usual.
 
@@ -131,48 +131,51 @@ hit.Emit();
 stop.Stop();
 ```
 
-Preserve serialized data when generating wrappers. Collection operations still require the corresponding `ReactiveLists` and `ReactiveKeyedCollections` registration and operation helpers. The wrappers alone do not rewrite collection calls or automatic Watch lifetimes.
+Preserve serialized data when generating wrappers. Reactive collections and signals implement their behavior directly in C#. Field replacement with `[Reactive]`, computed fields and automatic method registration still require weaving or equivalent source generation.
 
-## Watch sets and dictionaries
-
-Mark a `HashSet<T>`, `ISet<T>`, `Dictionary<TKey, TValue>`, or `IDictionary<TKey, TValue>` field with `[Reactive]`. The interface fields support standard `HashSet<T>` and `Dictionary<TKey, TValue>` instances and Reactive's serialized variants. The collection's comparer determines which members or keys share a dependency.
+## Reactive collections
 
 ```csharp
-[Reactive] private ISet<string> tags = new HashSet<string>();
-[Reactive] private IDictionary<string, int> scores = new Dictionary<string, int>();
+public ReactiveList<int> items = new();
+public ReactiveDictionary<string, int> inventory = new();
+public ReactiveHashSet<int> unlocked = new();
 
-void StartWatching()
+private void Start()
 {
-    ReactiveAPI.Watch(() => tags.Contains("VIP"), RefreshBadge);
-    ReactiveAPI.Watch(
-        () => scores.TryGetValue("Alice", out int score) ? (int?)score : null,
-        RefreshAliceScore);
+    ReactiveAPI.Watch(() => items, () =>
+    {
+        if (items.Added(out var index, out var item)) Debug.Log($"Added {item} at {index}");
+        if (items.Changed(out var edit)) Debug.Log($"{edit.oldValue} -> {edit.newValue}");
+        if (items.Cleared(out var old)) Debug.Log($"Cleared {old.Count} entries");
+    });
+    ReactiveAPI.Watch(items.removed, entry => Debug.Log(entry.index));
+    ReactiveAPI.Watch(() => inventory.GetOrDefault("Gold"), (_, gold) => Debug.Log(gold));
+    ReactiveAPI.Watch(() => unlocked.Contains(7), () => Debug.Log("Level 7 changed"));
+    items.AddRange(new[] { 1, 2, 3 });
 }
 ```
 
-`Contains` on a set and `ContainsKey` on a dictionary track membership. A dictionary indexer or `TryGetValue` tracks the value at one key. Use `TryGetValue` when the key may be absent. Count and enumeration also track changes. Evaluating a dictionary's `Keys` or `Values` inside the watch tracks the key set or dictionary contents, respectively.
+All three collections are serializable and use green Inspector labels. Use `[Reactive]` on a collection field when a selector should also follow field replacement. Replacing the field switches subscriptions without emitting structural signals. Direct subscriptions to a signal instance stay attached to that instance. To follow replacement use `WatchSignal(() => items.added, handler)`.
 
-To watch the entire collection, use `WatchSet` or `WatchDictionary`:
+| Collection | Read-only view | Signals |
+| --- | --- | --- |
+| ReactiveList | IReadOnlyReactiveList | added, removed, changed, cleared, moved, reordered |
+| ReactiveDictionary | IReadOnlyReactiveDictionary | added, removed, changed, cleared |
+| ReactiveHashSet | IReadOnlyReactiveHashSet | added, removed, cleared |
 
-```csharp
-var stopTags = ReactiveAPI.WatchSet(() => tags, current => RenderTags(current));
-var stopScores = ReactiveAPI.WatchDictionary(() => scores, RefreshLeaderboard, batched: true);
-```
+- The classes implement IList, IDictionary and ISet respectively. Construct them from existing data or call ToList, ToDictionary or ToHashSet to copy. These are shallow copies. Custom comparers apply at runtime and are not serialized.
+- Read Count, a position, a member or a key to track that dependency. Standard indexers still throw on missing entries. Use TryGet or GetOrDefault for missing positions or keys. Whole selectors observe structural changes. Use operation payloads for old values because both selector results can reference the same collection.
+- Read operations inside an automatic Watch with `if (items.Added(out var data))` or `if (items.Added(out var index, out var value))`. The shortcut names correspond to the signal names in PascalCase. ReadOnlySignal exposes the current notification without an Emit method. Mutating an object's own fields does not replace a collection entry.
+- Each successful operation notifies a watcher once, even when it tracks multiple affected dependencies. Bulk insertion, removal and set algebra deliver individual operations synchronously. An equal assignment, an unsuccessful removal or a duplicate set insertion emits nothing. Clear reports one shallow snapshot. Move reports both positions and the item. Sort and Reverse report the previous order when the order changes.
+- Inspector edits are inferred from snapshots. Duplicate values and multi-step edits can yield several equivalent operation sequences. A set member replacement emits removal then addition. An empty result is interpreted as Clear. Observers see these edits after Unity applies the changes.
 
-These methods accept a parameterless callback or a callback that receives the current collection. Like `WatchList`, they track both field replacement and in-place changes, return a `StopFunc`, and accept `batched` and `runImmediately`. Set and dictionary edits notify after the write. A write must go through a supported call in a woven assembly.
+## Upgrading from 0.9
 
-### Serialize sets and dictionaries in Unity
+This release breaks source and asset compatibility. Back up assets before changing field types. No automatic data migration is included.
 
-Use the collection types from `Reactive.Runtime` when you want Unity to save the contents of a field:
-
-```csharp
-[SerializeField, Reactive] private SerializedDictionary<string, int> scores = new();
-[SerializeField, Reactive] private SerializedHashSet<string> tags = new();
-```
-
-In the Inspector, edit **Entries** on a dictionary or **Items** on a set. A dictionary row stores its key and value together. When Unity loads the data, the first row for each key supplies the value and null keys are skipped. A set retains one member per equality group. Keys, values, and members must be supported by Unity's serializer. A comparer passed in code applies to that instance and is outside the serialized data.
-
-The types inherit the standard collection APIs and work with `Watch`, `WatchDictionary`, and `WatchSet`. Inspector edits to observed fields notify after Unity restores the contents. A dictionary value edit wakes the affected key's value watchers, but leaves key-presence and count watchers alone. The entry-list design is inspired by [ayellowpaper/SerializedDictionary](https://github.com/ayellowpaper/SerializedDictionary).
+- Replace SerializedDictionary and SerializedHashSet with the new collections. Native collections only support reactive field replacement. Replace WatchList, WatchDictionary and WatchSet with Watch.
+- Remove the batched parameter and Batched attribute. Check positional boolean arguments carefully. Use named runImmediately and beforeChange arguments. The one-argument selector callback receives the previous result. To use the current collection after replacement use `(_, current) => ...`.
+- Collection edits and signals only notify after a change. A beforeChange watcher can still observe replacement of a reactive field.
 
 ## Observe a change before it is applied
 
@@ -183,11 +186,9 @@ var stop = ReactiveAPI.Watch(
     beforeChange: true);
 ```
 
-The callback runs synchronously before the C# write. Reading a reactive field from the callback returns its current value. A single-argument callback receives the upcoming result with `beforeChange: true` and the previous result with `beforeChange: false`. A batched watcher compares its last observed result with the result at flush time. Use the two-argument callback to receive `(oldValue, newValue)` in either mode. With `runImmediately: true`, the initial callback receives the current value. Use a side-effect-free selector. The library evaluates it against the live state and against the pending write, then compares the results. This also tracks conditional dependencies for subsequent writes.
+The callback runs synchronously before the C# write. Reading a reactive field from the callback returns its current value. A single-argument callback receives the upcoming result with `beforeChange: true` and the previous result with `beforeChange: false`. Use the two-argument callback to receive `(oldValue, newValue)` in either mode. With `runImmediately: true`, the initial callback receives the current value. Use a side-effect-free selector. The library evaluates it against the live state and against the pending write, then compares the results. This also tracks conditional dependencies for subsequent writes.
 
-The callback-only `Watch` overload runs once on registration to discover its dependencies. With `beforeChange: true`, subsequent calls discover dependencies from the state before each write. Use a selector overload when dependencies can change with the incoming value. For method annotations, set `[Watch(BeforeChange = true)]`. A before-change watcher cannot also use `batched: true` or `[Batched]`.
-
-`WatchList` with `beforeChange: true` passes the current list before an edit or replacement. Copy its contents in the callback if you need a snapshot. List edits through woven `List<T>` or interface calls backed by `List<T>` support before-change reads of count, indexed elements, and enumeration. Custom list implementations with before-change observers reject in-place edits because their prospective contents are implementation-specific.
+The callback-only `Watch` overload runs once on registration to discover its dependencies. With `beforeChange: true`, subsequent calls discover dependencies from the state before each write. Use a selector overload when dependencies can change with the incoming value. For method annotations, set `[Watch(BeforeChange = true)]`.
 
 Use Watch on Unity's main thread. Before-change callbacks may record or inspect state. A reactive write from such a callback throws, and an exception from the callback prevents the pending write. Inspector edits, deserialization, reflection, or code that bypasses IL weaving cannot deliver pre-write notifications. Ordinary Inspector watches continue to report supported changes after they occur.
 

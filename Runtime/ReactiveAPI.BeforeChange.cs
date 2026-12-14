@@ -66,12 +66,6 @@ namespace Reactive.Runtime
                 throw new InvalidOperationException("Reactive state cannot be changed from a beforeChange watcher.");
         }
 
-        private static void ValidateWatchMode(bool batched, bool beforeChange)
-        {
-            if (batched && beforeChange)
-                throw new ArgumentException("A beforeChange watcher runs synchronously and cannot be batched.", nameof(batched));
-        }
-
         private static TResult ReadBefore<TResult>(Func<TResult> read, bool project = false)
         {
             var previousMode = CollectingBeforeWatch;
@@ -94,7 +88,7 @@ namespace Reactive.Runtime
             {
                 var current = ReadBefore(() => CollectDependencies(callback, false));
                 ActiveChange.OnSuccess(() => UpdateDependencies(watcher, ref dependencies, current));
-            }, batched: false, isComputedInvalidator: false, beforeChange: true);
+            }, isComputedInvalidator: false, beforeChange: true);
             SubscribeWatch(watcher, dependencies, callback);
             return new StopFunc(() => StopBefore(watcher, ref dependencies));
         }
@@ -113,7 +107,7 @@ namespace Reactive.Runtime
                 if (!ReactiveEquality<T>.Same(previous, next))
                     InvokeUntracked(invoke, previous, next);
                 ActiveChange.OnSuccess(() => UpdateDependencies(watcher, ref dependencies, current));
-            }, batched: false, isComputedInvalidator: false, beforeChange: true);
+            }, isComputedInvalidator: false, beforeChange: true);
             SubscribeWatch(watcher, dependencies, callback);
             return new StopFunc(() => StopBefore(watcher, ref dependencies));
         }

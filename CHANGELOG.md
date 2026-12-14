@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.10.0]
+
+- Introduce serializable ReactiveList, ReactiveDictionary and ReactiveHashSet with green Inspector labels, read-only views, per-position/key/member tracking and read-only operation signals.
+- Use Watch for entire collections and individual operations. Deliver one synchronous notification per watcher per operation. Bulk methods deliver successive individual changes.
+- Support old values, Clear snapshots, Move, Sort, Reverse and Inspector change detection. Field replacement remains opt-in via [Reactive].
+- **Breaking:** Remove native collection call weaving, WatchList, WatchSet, WatchDictionary, SerializedDictionary and SerializedHashSet. Existing assets require manual migration.
+- **Breaking:** Remove batched arguments, [Batched] and PlayerLoop integration. Review positional boolean arguments. Collection edits no longer support beforeChange.
+
 ## [0.9.0]
 
 - Add `Signal` and `Signal<T>` for transient notifications with optional payloads, including named tuples. Use `Emit`, `Watch` and `WatchSignal` without field weaving.

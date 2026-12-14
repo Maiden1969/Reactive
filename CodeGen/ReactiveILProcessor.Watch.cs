@@ -12,20 +12,17 @@ namespace Unity.Reactive.CodeGen
         private const string WatchAttribute = "Reactive.Runtime.WatchAttribute";
         private const string FromAttribute = "Reactive.Runtime.FromAttribute";
         private const string UntilAttribute = "Reactive.Runtime.UntilAttribute";
-        private const string BatchedAttribute = "Reactive.Runtime.BatchedAttribute";
 
         private sealed class WatchRegistration
         {
             public readonly MethodDefinition Callback;
-            public readonly bool IsBatched;
             public readonly bool BeforeChange;
             public readonly MethodDefinition StopTarget;
             public FieldDefinition Subscription;
 
-            public WatchRegistration(MethodDefinition callback, bool batched, bool beforeChange, MethodDefinition stopTarget)
+            public WatchRegistration(MethodDefinition callback, bool beforeChange, MethodDefinition stopTarget)
             {
                 Callback = callback;
-                IsBatched = batched;
                 BeforeChange = beforeChange;
                 StopTarget = stopTarget;
             }
@@ -82,20 +79,13 @@ namespace Unity.Reactive.CodeGen
                     }
                 }
 
-                bool batched = effect.CustomAttributes.Any(item => item.AttributeType.FullName == BatchedAttribute);
                 bool beforeChange = watch.Properties.Any(property => property.Name == "BeforeChange" && property.Argument.Value is true);
-                if (batched && beforeChange)
-                {
-                    ReportWatch(diagnostics, effect, "[Watch(BeforeChange = true)] cannot be combined with [Batched].");
-                    continue;
-                }
-
                 if (!registrations.TryGetValue(target, out var effects))
                 {
                     effects = new List<WatchRegistration>();
                     registrations.Add(target, effects);
                 }
-                effects.Add(new WatchRegistration(effect, batched, beforeChange, stopTarget));
+                effects.Add(new WatchRegistration(effect, beforeChange, stopTarget));
             }
 
             bool changed = false;
@@ -237,10 +227,9 @@ namespace Unity.Reactive.CodeGen
             const string handlerType = "Reactive.Runtime.WatchHandler";
             var watch = module.ImportReference(api.Methods.Single(method =>
                 method.Name == "Watch" && method.IsStatic && !method.HasGenericParameters &&
-                method.ReturnType.FullName == "Reactive.Runtime.StopFunc" && method.Parameters.Count == 3 &&
+                method.ReturnType.FullName == "Reactive.Runtime.StopFunc" && method.Parameters.Count == 2 &&
                 method.Parameters[0].ParameterType.FullName == handlerType &&
-                method.Parameters[1].ParameterType.MetadataType == MetadataType.Boolean &&
-                method.Parameters[2].ParameterType.MetadataType == MetadataType.Boolean));
+                method.Parameters[1].ParameterType.MetadataType == MetadataType.Boolean));
             var handlerConstructor = new MethodReference(".ctor", module.TypeSystem.Void, watch.Parameters[0].ParameterType)
             {
                 HasThis = true
@@ -267,7 +256,6 @@ namespace Unity.Reactive.CodeGen
                 }
                 EmitBoundMethodPointer(il, registration.Callback);
                 il.Emit(OpCodes.Newobj, handlerConstructor);
-                il.Emit(registration.IsBatched ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
                 il.Emit(registration.BeforeChange ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
                 il.Emit(OpCodes.Call, bound ? ImportWatchLifetimeMethod(module, "Start") : watch);
                 if (!bound)

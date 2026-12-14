@@ -13,7 +13,7 @@ namespace Reactive.Tests
             [Reactive] public int A;
             [Reactive] public int B;
             [Reactive] public bool UseB;
-            [Reactive] public List<int> Items = new() { 1, 2, 3 };
+            [Reactive] public ReactiveList<int> Items = new() { 1, 2, 3 };
             [Computed(nameof(Compute))] public int Derived;
             public int Evaluations;
             public bool Fail;
@@ -138,7 +138,7 @@ namespace Reactive.Tests
             {
                 values.Add((oldValue, newValue));
                 if (newValue == 4) model.Items.Insert(0, 5);
-            }, false, true);
+            }, runImmediately: true);
             try
             {
                 model.Items.Insert(0, 4);
@@ -164,7 +164,7 @@ namespace Reactive.Tests
         }
 
         [Test]
-        public void CustomListMayChangeAnObservedPositionWhenWritingAnotherIndex()
+        public void NativeListsOnlyNotifyOnReplacement()
         {
             var model = new CustomListModel();
             var values = new List<int>();
@@ -173,7 +173,9 @@ namespace Reactive.Tests
             {
                 model.Items[2] = 9;
                 model.Items[1] = 4;
-                CollectionAssert.AreEqual(new[] { 10, 5 }, values);
+                Assert.IsEmpty(values);
+                model.Items = new List<int> { 5 };
+                CollectionAssert.AreEqual(new[] { 5 }, values);
             }
             finally { stop.Stop(); }
         }
@@ -189,7 +191,7 @@ namespace Reactive.Tests
                 {
                     _ = model.UseB;
                     values.Add((oldValue.Item8, newValue.Item8));
-                }, false, true);
+                }, runImmediately: true);
             try
             {
                 model.UseB = true;

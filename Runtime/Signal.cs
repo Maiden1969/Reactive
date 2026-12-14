@@ -10,6 +10,7 @@ namespace Reactive.Runtime
 
         internal SignalBase() { }
 
+        internal bool Observed => dependency?.Observed == true;
         internal bool Read(out object value)
         {
             if (ReactiveAPI.CollectingBeforeWatch)
@@ -29,15 +30,23 @@ namespace Reactive.Runtime
     }
 
     [Serializable]
-    public sealed class Signal : SignalBase
+    public class ReadOnlySignal : SignalBase { }
+
+    [Serializable]
+    public sealed class Signal : ReadOnlySignal
     {
         public void Emit() => Publish(null);
     }
 
     [Serializable]
-    public sealed class Signal<T> : SignalBase
+    public sealed class Signal<T> : ReadOnlySignal<T>
     {
         public void Emit(T value) => Publish(value);
+    }
+
+    [Serializable]
+    public class ReadOnlySignal<T> : SignalBase
+    {
 
         public T Value => TryGet(out var value) ? value : default;
 

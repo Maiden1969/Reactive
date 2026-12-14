@@ -15,33 +15,33 @@ namespace Reactive.Runtime
         public static void Emit<T1, T2>(Signal<(T1, T2)> signal, T1 first, T2 second) =>
             signal.Emit((first, second));
 
-        public static StopFunc Watch(SignalBase signal, WatchHandler handler, bool batched = false)
+        public static StopFunc Watch(SignalBase signal, WatchHandler handler)
         {
             if (signal == null) throw new ArgumentNullException(nameof(signal));
-            return WatchSignal(() => signal, handler, batched);
+            return WatchSignal(() => signal, handler);
         }
 
-        public static StopFunc Watch<T>(Signal<T> signal, WatchHandler<T> handler, bool batched = false)
+        public static StopFunc Watch<T>(ReadOnlySignal<T> signal, WatchHandler<T> handler)
         {
             if (signal == null) throw new ArgumentNullException(nameof(signal));
             if (handler == null) throw new ArgumentNullException(nameof(handler));
-            return WatchSignal(() => signal, () => handler(signal.Value), batched);
+            return WatchSignal(() => signal, () => handler(signal.Value));
         }
 
-        public static StopFunc WatchSignal<T>(WatchGetter<Signal<T>> source, WatchHandler<T> handler, bool batched = false)
+        public static StopFunc WatchSignal<T>(WatchGetter<ReadOnlySignal<T>> source, WatchHandler<T> handler)
         {
             if (source == null) throw new ArgumentNullException(nameof(source));
             if (handler == null) throw new ArgumentNullException(nameof(handler));
-            Signal<T> selected = null;
-            return WatchSignal(() => selected = source(), () => handler(selected.Value), batched);
+            ReadOnlySignal<T> selected = null;
+            return WatchSignal(() => selected = source(), () => handler(selected.Value));
         }
 
-        public static StopFunc WatchSignal(WatchGetter<SignalBase> source, WatchHandler handler, bool batched = false)
+        public static StopFunc WatchSignal(WatchGetter<SignalBase> source, WatchHandler handler)
         {
             if (source == null) throw new ArgumentNullException(nameof(source));
             if (handler == null) throw new ArgumentNullException(nameof(handler));
             return WatchValues<bool>(() => source()?.IsEmitting ?? false, handler,
-                (_, fired) => { if (fired) handler(); }, batched, false, false);
+                (_, fired) => { if (fired) handler(); }, false, false);
         }
     }
 }

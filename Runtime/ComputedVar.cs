@@ -24,7 +24,7 @@ namespace Reactive.Runtime
         public ComputedVar(Func<T> boundGetter)
         {
             BoundGetter = boundGetter;
-            invalidator = new Effect(Invalidate, batched: false, isComputedInvalidator: true);
+            invalidator = new Effect(Invalidate, isComputedInvalidator: true);
         }
 
         public T Value

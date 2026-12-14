@@ -21,7 +21,7 @@ namespace Reactive.Runtime.Tests
             [Reactive] public int G;
             [Reactive] public int H;
             [Reactive] public bool SelectA = true;
-            [Reactive] public List<int> Items = new() { 1, 2 };
+            [Reactive] public ReactiveList<int> Items = new() { 1, 2 };
             [Reactive] public event Action Changed;
             public event BecomeFirstEvent OnBecomeFirst;
 
@@ -34,16 +34,12 @@ namespace Reactive.Runtime.Tests
             public int ListenerCount => Changed?.GetInvocationList().Length ?? 0;
 
             public int SyncCalls;
-            public int BatchedCalls;
             public List<int> BeforeValues = new();
             public void Start() { }
             public void Stop() { }
 
             [Watch, From(nameof(Start)), Until(nameof(Stop))]
             private void CountSync() { _ = A; SyncCalls++; }
-
-            [Watch, Batched, From(nameof(Start)), Until(nameof(Stop))]
-            private void CountBatched() { _ = A; BatchedCalls++; }
 
             [Watch(BeforeChange = true), From(nameof(Start)), Until(nameof(Stop))]
             private void CountBefore() => BeforeValues.Add(A);
@@ -84,7 +80,7 @@ namespace Reactive.Runtime.Tests
             var before = ReactiveAPI.Watch(() => model.A, recordUpcoming, beforeChange: true);
             var listCalls = 0;
             WatchHandler onListChanged = () => listCalls++;
-            var list = ReactiveAPI.WatchList(() => model.Items, onListChanged);
+            var list = ReactiveAPI.Watch(() => model.Items, onListChanged);
             try
             {
                 model.A = 5;
@@ -194,27 +190,16 @@ namespace Reactive.Runtime.Tests
         }
 
         [Test]
-        public void BeforeListUsesLiveContentsAndProjectsIndexAndCountWithoutDoubleDispatch()
+        public void BeforeListOnlyObservesReplacement()
         {
             var model = new Model();
-            var oldLists = new List<int[]>();
-            var changes = new List<((int, int), (int, int))>();
-            var stopSelector = ReactiveAPI.Watch<int, int>(
-                () => (model.Items.Count, model.Items[0]),
-                (oldValue, next) => changes.Add((oldValue, next)), beforeChange: true);
-            var stopList = ReactiveAPI.WatchList<int>(() => model.Items,
-                oldList => oldLists.Add(new List<int>(oldList).ToArray()), beforeChange: true);
-            try
-            {
-                IList<int> alias = model.Items;
-                alias.Insert(0, 3);
-                alias[0] = 3;
-                Assert.That(alias.Remove(99), Is.False);
-                model.Items = new List<int> { 7 };
-                CollectionAssert.AreEqual(new[] { new[] { 1, 2 }, new[] { 3, 1, 2 } }, oldLists);
-                CollectionAssert.AreEqual(new[] { ((2, 1), (3, 3)), ((3, 3), (1, 7)) }, changes);
-            }
-            finally { stopList.Stop(); stopSelector.Stop(); }
+            int calls = 0;
+            var stop = ReactiveAPI.Watch(() => model.Items, () => calls++, beforeChange: true);
+            model.Items.Add(5);
+            Assert.AreEqual(0, calls);
+            model.Items = new ReactiveList<int>();
+            Assert.AreEqual(1, calls);
+            stop.Stop();
         }
 
         [Test]
@@ -252,38 +237,15 @@ namespace Reactive.Runtime.Tests
         }
 
         [Test]
-        public void RejectsBatchingBeforeChangeForEveryWatchFamily()
+        public void WovenLifetimeRunsSynchronously()
         {
             var model = new Model();
-            Assert.Throws<ArgumentException>(() => ReactiveAPI.Watch(() => { }, batched: true, beforeChange: true));
-            Assert.Throws<ArgumentException>(() => ReactiveAPI.Watch(() => model.A, () => { }, batched: true, beforeChange: true));
-            Assert.Throws<ArgumentException>(() => ReactiveAPI.WatchList<int>(() => model.Items, () => { }, batched: true, beforeChange: true));
-        }
-
-        [UnityTest]
-        public IEnumerator ExplicitBatchingAndWovenAnnotationsUseTheirDeclaredTiming()
-        {
-            var model = new Model();
-            var values = new List<(int, int)>();
-            var stop = ReactiveAPI.Watch(() => model.A, oldValue => values.Add((oldValue, model.A)), batched: true);
             model.Start();
-            try
-            {
-                model.A = 3;
-                model.A = 4;
-                Assert.That(model.SyncCalls, Is.EqualTo(3));
-                Assert.That(model.BatchedCalls, Is.EqualTo(1));
-                CollectionAssert.AreEqual(new[] { 0, 0, 3 }, model.BeforeValues);
-                Assert.That(values, Is.Empty);
-                for (int i = 0; i < 5 && values.Count == 0; ++i) yield return null;
-                CollectionAssert.AreEqual(new[] { (0, 4) }, values);
-                Assert.That(model.BatchedCalls, Is.EqualTo(2));
-                model.Stop();
-                model.A = 5;
-                Assert.That(model.SyncCalls, Is.EqualTo(3));
-                Assert.That(model.BeforeValues.Count, Is.EqualTo(3));
-            }
-            finally { model.Stop(); stop.Stop(); }
+            model.A++;
+            model.Stop();
+            model.A++;
+            Assert.AreEqual(2, model.SyncCalls);
+            CollectionAssert.AreEqual(new[] { 0, 0 }, model.BeforeValues);
         }
     }
 }

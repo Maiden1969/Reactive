@@ -148,38 +148,6 @@ namespace Reactive.Runtime.Tests
             stop.Stop();
         }
 
-        [UnityTest]
-        public IEnumerator BatchedSignalsKeepTheLastPayloadPerSignalAndRespectStop()
-        {
-            var first = new Signal<int>();
-            var second = new Signal<string>();
-            int calls = 0;
-            var stop = ReactiveAPI.Watch(() =>
-            {
-                bool a = first.TryGet(out var number);
-                bool b = second.TryGet(out var text);
-                if (!a && !b) return;
-                Assert.IsTrue(a && b);
-                Assert.AreEqual(0, number);
-                Assert.IsNull(text);
-                calls++;
-            }, batched: true);
-            first.Emit(3);
-            second.Emit(null);
-            first.Emit(0);
-            Assert.AreEqual(0, calls);
-            for (int i = 0; i < 5 && calls == 0; i++) yield return null;
-            Assert.AreEqual(1, calls);
-            int flushed = 0;
-            var observer = ReactiveAPI.Watch(first, _ => flushed++, batched: true);
-            first.Emit(4);
-            stop.Stop();
-            for (int i = 0; i < 5 && flushed == 0; i++) yield return null;
-            observer.Stop();
-            Assert.AreEqual(1, flushed);
-            Assert.AreEqual(1, calls);
-        }
-
         [Test]
         public void ExplicitVariablesWorkWithoutWovenFields()
         {

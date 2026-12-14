@@ -8,7 +8,7 @@ namespace Reactive.Runtime
     {
         private static readonly StopFunc starting = new StopFunc(null);
 
-        public static void Start(ref StopFunc subscription, WatchHandler callback, bool batched, bool beforeChange)
+        public static void Start(ref StopFunc subscription, WatchHandler callback, bool beforeChange)
         {
             if (subscription != null)
                 return;
@@ -16,7 +16,7 @@ namespace Reactive.Runtime
             subscription = starting;
             try
             {
-                var stop = ReactiveAPI.Watch(callback, batched, beforeChange);
+                var stop = ReactiveAPI.Watch(callback, beforeChange);
                 // Watch invokes the callback immediately, and it can stop this registration.
                 if (ReferenceEquals(subscription, starting))
                     subscription = stop;

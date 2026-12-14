@@ -4,38 +4,41 @@ namespace Reactive.Runtime
 {
     public static partial class ReactiveAPI
     {
-        private static readonly Queue<Effect> synchronousQueue = new();
-        private static readonly HashSet<Effect> queuedSynchronous = new();
-        private static int invalidationDepth;
-
-        internal static bool IsInvalidatingComputed => invalidationDepth != 0;
-
-        internal static void BeginComputedInvalidation() => invalidationDepth++;
-
-        internal static void QueueSynchronous(Effect effect)
+        // Detach each synchronous dispatch before callbacks can start nested mutations.
+        private sealed class Dispatch
         {
-            if (queuedSynchronous.Add(effect))
-                synchronousQueue.Enqueue(effect);
+            internal readonly List<Effect> Order = new();
+            internal readonly Dictionary<Effect, Effect.Notifications> Calls = new();
+        }
+
+        private static readonly Stack<Dispatch> spare = new();
+        private static Dispatch current;
+        private static int depth;
+        internal static bool IsInvalidatingComputed => depth != 0;
+        internal static void BeginComputedInvalidation() => depth++;
+
+        internal static void QueueSynchronous(Effect effect, SignalBase signal, object payload)
+        {
+            current ??= spare.Count == 0 ? new Dispatch() : spare.Pop();
+            if (!current.Calls.ContainsKey(effect)) current.Order.Add(effect);
+            else if (signal == null) return;
+            current.Calls[effect] = new Effect.Notifications(signal, payload);
         }
 
         internal static void EndComputedInvalidation()
         {
-            if (--invalidationDepth != 0)
-                return;
-
+            if (--depth != 0 || current == null) return;
+            var dispatch = current;
+            current = null;
             try
             {
-                while (synchronousQueue.Count > 0)
-                {
-                    var effect = synchronousQueue.Dequeue();
-                    queuedSynchronous.Remove(effect);
-                    effect.Call();
-                }
+                foreach (var effect in dispatch.Order) effect.Call(dispatch.Calls[effect]);
             }
             finally
             {
-                synchronousQueue.Clear();
-                queuedSynchronous.Clear();
+                dispatch.Order.Clear();
+                dispatch.Calls.Clear();
+                spare.Push(dispatch);
             }
         }
     }

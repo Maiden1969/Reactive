@@ -10,6 +10,7 @@ namespace Reactive.Runtime
         private Effect[] snapshot;
         private List<Effect> beforeWatchers;
 
+        internal bool Observed => effects.Count > 0 || invalidators?.Count > 0;
         internal bool HasBeforeWatchers => beforeWatchers?.Count > 0;
         internal List<Effect> BeforeWatchers => beforeWatchers;
 
@@ -102,11 +103,7 @@ namespace Reactive.Runtime
 
         private static void Dispatch(Effect effect, SignalBase signal, object payload)
         {
-            if (signal != null) effect.Receive(signal, payload);
-            if (effect.IsBatched)
-                ReactiveAPI.Schedule(effect);
-            else
-                effect.Call();
+            effect.Call(new Effect.Notifications(signal, payload));
         }
 
         private void TriggerWithComputed(SignalBase signal, object payload)
@@ -127,13 +124,7 @@ namespace Reactive.Runtime
                 }
 
                 foreach (var effect in effects)
-                {
-                    if (signal != null) effect.Receive(signal, payload);
-                    if (effect.IsBatched)
-                        ReactiveAPI.Schedule(effect);
-                    else
-                        ReactiveAPI.QueueSynchronous(effect);
-                }
+                    ReactiveAPI.QueueSynchronous(effect, signal, payload);
             }
             finally
             {

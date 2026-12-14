@@ -40,11 +40,6 @@ namespace Reactive.Runtime
         {
             // OnValidate can run on the loading thread. Process edits on the editor's main thread.
             ObjectChangeEvents.changesPublished += OnObjectChanges;
-            EditorApplication.playModeStateChanged += state =>
-            {
-                if (state == PlayModeStateChange.ExitingPlayMode)
-                    ReactiveAPI.ClearPending();
-            };
         }
 
         private static void OnObjectChanges(ref ObjectChangeEventStream stream)
@@ -78,7 +73,7 @@ namespace Reactive.Runtime
             {
                 List<ReactiveDependency> changed = null;
                 CollectChangedFields(owner, ref changed);
-                if (hasManagedValidation)
+                if (hasManagedValidation || ReactiveCollection.EditorActive)
                 {
                     var containers = GetSerializedContainers(owner.GetType());
                     if (containers.Length > 0)
@@ -127,6 +122,7 @@ namespace Reactive.Runtime
             if (owner == null || owner is Object || !visited.Add(owner))
                 return;
 
+            if (owner is ReactiveCollection collection) collection.ValidateEditor();
             CollectChangedFields(owner, ref changed);
             if (owner is IList list)
             {
@@ -209,11 +205,7 @@ namespace Reactive.Runtime
             bool changed = !ReactiveEquality<T>.Same(lastValue, value);
             lastValue = value;
             if (changed) return fieldDependency;
-            if (typeof(T).IsValueType) return null;
-
-            var collection = (object)value;
-            ReactiveKeyedCollections.CheckSerialized(collection, ref notifications);
-            return ReactiveLists.CheckSerialized(collection, ref notifications);
+            return null;
         }
 
         internal void Record(T value) => lastValue = value;
