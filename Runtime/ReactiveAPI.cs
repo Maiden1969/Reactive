@@ -50,6 +50,7 @@ namespace Reactive.Runtime
         internal static void ClearPending()
         {
             playSession++;
+            foreach (var effect in pending) effect.DiscardNotifications();
             pending.Clear();
             batch.Clear();
             flushScheduled = false;

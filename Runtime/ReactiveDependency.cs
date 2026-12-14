@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Reactive.Runtime
 {
-    internal class ReactiveDependency
+    public class ReactiveDependency
     {
         private readonly List<Effect> effects = new();
         private List<WeakReference<Effect>> invalidators;
@@ -76,11 +76,13 @@ namespace Reactive.Runtime
         protected virtual void OnSubscribed() { }
         protected virtual void OnEmpty() { }
 
-        public void Trigger()
+        public void Trigger() => Trigger(null, null);
+
+        internal void Trigger(SignalBase signal, object payload)
         {
             if (invalidators?.Count > 0 || ReactiveAPI.IsInvalidatingComputed)
             {
-                TriggerWithComputed();
+                TriggerWithComputed(signal, payload);
                 return;
             }
 
@@ -89,24 +91,25 @@ namespace Reactive.Runtime
 
             if (effects.Count == 1)
             {
-                Dispatch(effects[0]);
+                Dispatch(effects[0], signal, payload);
                 return;
             }
 
             // The array survives nested writes; membership changes drop the cached reference.
             foreach (var effect in snapshot ??= effects.ToArray())
-                Dispatch(effect);
+                Dispatch(effect, signal, payload);
         }
 
-        private static void Dispatch(Effect effect)
+        private static void Dispatch(Effect effect, SignalBase signal, object payload)
         {
+            if (signal != null) effect.Receive(signal, payload);
             if (effect.IsBatched)
                 ReactiveAPI.Schedule(effect);
             else
                 effect.Call();
         }
 
-        private void TriggerWithComputed()
+        private void TriggerWithComputed(SignalBase signal, object payload)
         {
             // Complete the entire invalidation graph before invoking any synchronous Watch callbacks.
             ReactiveAPI.BeginComputedInvalidation();
@@ -125,6 +128,7 @@ namespace Reactive.Runtime
 
                 foreach (var effect in effects)
                 {
+                    if (signal != null) effect.Receive(signal, payload);
                     if (effect.IsBatched)
                         ReactiveAPI.Schedule(effect);
                     else

@@ -20,7 +20,7 @@ To install from OpenUPM, add this scoped registry under **Edit → Project Setti
 
 In **Window → Package Manager**, choose **Install package by name** and enter `com.poi.reactive`.
 
-To install from GitHub, choose **Install package from git URL** and enter `https://github.com/Maiden1969/Reactive.git#v0.8.0`.
+To install from GitHub, choose **Install package from git URL** and enter `https://github.com/Maiden1969/Reactive.git#v0.9.0`.
 
 ## Watch an expression
 
@@ -74,6 +74,64 @@ Use **Tools → Reactive → Dependency Graph** in the Unity Editor to inspect a
 By default, watchers run synchronously after each change. Pass `batched: true` to coalesce changes until the next flush. For method annotations, add `[Batched]` to opt in. Migrate `isDeferred: true` and `[Deferred]` to `batched: true` and `[Batched]`, and remove `[Immediate]`. Add batching explicitly to existing calls that relied on the former default.
 
 As of 0.5.0, existing single-argument callbacks that need the new value after a write should use `(_, newValue) => ...`. To keep receiving the old value before a write, use `(oldValue, _) => ...`.
+
+## Signals
+
+Initialize each signal once. Use `Signal` for a notification and `Signal<T>` for a payload. Both classes work without IL weaving. The Inspector shows serialized signal labels in Vite blue (#41D1FF).
+
+```csharp
+[Reactive] public float hp = 100;
+public Signal<(float rawDamage, float multiplier)> onDamage = new();
+public Signal onDeath = new();
+
+private StopFunc stop;
+
+private void OnEnable()
+{
+    stop = ReactiveAPI.Watch(() =>
+    {
+        if (onDamage)
+        {
+            var damage = onDamage.Value;
+            hp -= damage.rawDamage * damage.multiplier;
+        }
+        if (onDeath) PlayDeathAnimation();
+    });
+}
+
+private void OnDisable() => stop?.Stop();
+private void Hit() => onDamage.Emit(10f, 2f);
+```
+
+The initial Watch run collects dependencies. A signal is true only inside a watcher receiving that emission. Reading `.Value` outside the callback returns `default`. Use `TryGet(out var value)` to distinguish a missing notification from a payload of zero or null. Copy payloads before awaiting or scheduling work. Use ordinary reactive fields for persistent and computed state.
+
+```csharp
+var listener = ReactiveAPI.Watch(onDamage, damage => Debug.Log(damage.rawDamage));
+ReactiveAPI.Emit(onDamage, 10f, 2f);
+onDamage.Emit((10f, 2f));
+onDeath.Emit();
+listener.Stop();
+```
+
+Use a selector such as `ReactiveAPI.WatchSignal(() => currentPlayer.onDamage, LogDamage)` to follow a reactive receiver. In an automatic Watch, read each signal via its boolean conversion, `IsEmitting`, `Value` or `TryGet` to subscribe. Each synchronous emission is delivered, including repeated identical payloads. A batched Watch runs once per flush with the latest payload for each emitted signal. Signals have no before-change phase.
+
+Watch selectors can return a signal directly or as a tuple element, for example `Watch(() => (onDamage, hp), Refresh)`. Each emission triggers the watcher even when hp is unchanged. Old and new values contain the signal reference, with no payload history. A callback-only Watch retains its previous dependencies during an emission so `if (onDamage || hp > 0)` continues to observe hp after the short circuit. Ordinary evaluations refresh dynamic dependencies as usual.
+
+### Explicit storage for generated C#
+
+Keep attributes in Unity gameplay code. Source exporters that cannot run the IL post-processor can generate explicit storage and rewrite reads and writes to use `.Value`.
+
+```csharp
+var hp = new ReactiveVar<int>(100);
+var doubled = new ComputedVar<int>(() => hp.Value * 2);
+var hit = new Signal();
+var stop = ReactiveAPI.Watch(() => (doubled.Value, hit.IsEmitting), Refresh);
+hp.Value -= 5;
+hit.Emit();
+stop.Stop();
+```
+
+Preserve serialized data when generating wrappers. Collection operations still require the corresponding `ReactiveLists` and `ReactiveKeyedCollections` registration and operation helpers. The wrappers alone do not rewrite collection calls or automatic Watch lifetimes.
 
 ## Watch sets and dictionaries
 

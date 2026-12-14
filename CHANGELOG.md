@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0]
+
+- Add `Signal` and `Signal<T>` for transient notifications with optional payloads, including named tuples. Use `Emit`, `Watch` and `WatchSignal` without field weaving.
+- Track signals returned directly or in tuple selectors alongside reactive state. Keep nested notifications isolated and retain the latest payload per signal in batched watchers.
+- Display read-only signal signatures in Vite blue in the Inspector and include signal dependencies in the Reactive graph.
+- Expose `ReactiveVar<T>`, `ComputedVar<T>` and supporting runtime types for generated C#.
+
 ## [0.8.0]
 
 - Track individual members of reactive `HashSet<T>` and keys of reactive `Dictionary<TKey, TValue>`, including through their generic interfaces. Track collection counts and enumeration separately.

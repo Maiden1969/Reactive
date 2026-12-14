@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Reactive.Runtime
 {
-    internal sealed class ComputedVar<T>
+    public sealed class ComputedVar<T>
 #if UNITY_EDITOR
         : IComputedGraphEntry
 #endif
@@ -21,10 +21,21 @@ namespace Reactive.Runtime
         Effect IComputedGraphEntry.Invalidator => invalidator;
 #endif
 
-        internal ComputedVar(Func<T> boundGetter = null)
+        public ComputedVar(Func<T> boundGetter)
         {
             BoundGetter = boundGetter;
             invalidator = new Effect(Invalidate, batched: false, isComputedInvalidator: true);
+        }
+
+        public T Value
+        {
+            get
+            {
+                if (BoundGetter == null) throw new InvalidOperationException("A bound getter is required.");
+                return ReactiveAPI.CollectingBeforeWatch
+                    ? Preview(BoundGetter, nameof(Value))
+                    : Read(BoundGetter, nameof(Value));
+            }
         }
 
         internal bool TryRead(out T result)

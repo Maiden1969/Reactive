@@ -168,6 +168,7 @@ namespace Reactive.Editor
                 {
                     var title = Join(path, field.Name);
                     if (field.IsDefined(typeof(ReactiveAttribute), false) ||
+                        typeof(SignalBase).IsAssignableFrom(field.FieldType) ||
                         field.IsDefined(typeof(ComputedAttribute), false))
                     {
                         var keyOwner = field.IsStatic ? field.DeclaringType : owner;
@@ -175,6 +176,11 @@ namespace Reactive.Editor
                         var key = $"{Id(keyOwner)}/{FieldKey(field)}";
                         var caption = field.IsStatic ? $"{field.DeclaringType.Name} · 静态" : ContextName(context);
                         nodes.TryAdd(key, new Node(key, kind, field.IsStatic ? field.Name : title, caption, context, true));
+                        if (typeof(SignalBase).IsAssignableFrom(field.FieldType) && field.GetValue(owner) is SignalBase signal)
+                        {
+                            sources.TryAdd(signal.Dependency, nodes[key]);
+                            continue;
+                        }
                     }
 
                     if (!field.IsStatic && CanVisit(field.FieldType))

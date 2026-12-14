@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using JetBrains.Annotations;
 
 namespace Reactive.Runtime
@@ -13,11 +14,19 @@ namespace Reactive.Runtime
             ValidateWatchMode(batched, beforeChange);
             if (beforeChange) return WatchBefore(func);
 
-            var dependencies = CollectDependencies(func, true);
+            // Registering a new watcher inside a callback must not replay the outer signal.
+            var outer = Effect.Current;
+            Effect.Current = default;
+            HashSet<ReactiveDependency> dependencies;
+            try { dependencies = CollectDependencies(func, true); }
+            finally { Effect.Current = outer; }
             Effect e = null;
             e = new Effect(() =>
             {
                 var current = CollectDependencies(func, false);
+                // A transient true signal can short-circuit reads such as signal || hp > 0.
+                // Keep the idle dependencies until the next ordinary evaluation.
+                if (Effect.Current.Any && dependencies != null) current.UnionWith(dependencies);
                 UpdateDependencies(e, ref dependencies, current);
             }, batched);
 
@@ -33,8 +42,16 @@ namespace Reactive.Runtime
         }
 
         public static StopFunc Watch<T>([NotNull] WatchGetter<T> data, [NotNull] WatchHandler effect,
-            bool batched = false, bool runImmediately = false, bool beforeChange = false) =>
-            WatchValues(data, effect, (_, _) => effect(), batched, runImmediately, beforeChange);
+            bool batched = false, bool runImmediately = false, bool beforeChange = false)
+        {
+            if (data is WatchGetter<SignalBase> signal)
+            {
+                if (beforeChange || runImmediately)
+                    throw new ArgumentException("Signal handlers only run on emission.");
+                return WatchSignal(signal, effect, batched);
+            }
+            return WatchValues(data, effect, (_, _) => effect(), batched, runImmediately, beforeChange);
+        }
 
         public static StopFunc Watch<T>([NotNull] WatchGetter<T> data, [NotNull] WatchHandler<T> effect,
             bool batched = false, bool runImmediately = false, bool beforeChange = false) =>
@@ -46,6 +63,28 @@ namespace Reactive.Runtime
             bool batched = false, bool runImmediately = false, bool beforeChange = false) =>
             WatchValues(data, effect, effect, batched, runImmediately, beforeChange);
 
+        private static class SignalResult<T>
+        {
+            // Skip tuple boxing entirely for ordinary state selectors.
+            internal static readonly bool Supported = ContainsSignal(typeof(T));
+
+            private static bool ContainsSignal(Type type)
+            {
+                if (typeof(SignalBase).IsAssignableFrom(type)) return true;
+                if (!type.IsGenericType || !typeof(ITuple).IsAssignableFrom(type)) return false;
+                foreach (var item in type.GetGenericArguments())
+                    if (ContainsSignal(item)) return true;
+                return false;
+            }
+        }
+
+        private static void TrackResult(object value)
+        {
+            if (value is SignalBase signal) _ = signal.IsEmitting;
+            else if (value is ITuple tuple)
+                for (int i = 0; i < tuple.Length; i++) TrackResult(tuple[i]);
+        }
+
         private static StopFunc WatchValues<T>(WatchGetter<T> data, Delegate effect, WatchHandler<T, T> invoke,
             bool batched, bool runImmediately, bool beforeChange)
         {
@@ -53,21 +92,38 @@ namespace Reactive.Runtime
             if (effect == null) throw new ArgumentNullException(nameof(effect));
 
             ValidateWatchMode(batched, beforeChange);
-            Func<T> read = data.Invoke;
+            Func<T> read;
+            if (!SignalResult<T>.Supported) read = data.Invoke;
+            else
+                read = () =>
+                {
+                    var value = data();
+                    TrackResult(value);
+                    return value;
+                };
             if (beforeChange) return WatchBeforeValues(read, effect, invoke, runImmediately);
 
-            var (dependencies, previous) = CollectDependencies(read);
-            if (runImmediately)
-                InvokeUntracked(invoke, previous, previous);
+            var outer = Effect.Current;
+            Effect.Current = default;
+            HashSet<ReactiveDependency> dependencies;
+            T previous;
+            try
+            {
+                (dependencies, previous) = CollectDependencies(read);
+                if (runImmediately)
+                    InvokeUntracked(invoke, previous, previous);
+            }
+            finally { Effect.Current = outer; }
 
             Effect watcher = null;
             watcher = new Effect(() =>
             {
+                bool emitted = Effect.Current.Any;
                 var (current, value) = CollectDependencies(read);
                 UpdateDependencies(watcher, ref dependencies, current);
                 if (dependencies == null) return;
 
-                if (ReactiveEquality<T>.Same(previous, value)) return;
+                if (!emitted && ReactiveEquality<T>.Same(previous, value)) return;
                 var oldValue = previous;
                 previous = value;
                 InvokeUntracked(invoke, oldValue, value);

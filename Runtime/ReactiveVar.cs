@@ -1,11 +1,10 @@
 #nullable enable
 
 using System;
-using System.Collections.Generic;
 
 namespace Reactive.Runtime
 {
-    internal interface IReactiveVar
+    public interface IReactiveVar
     {
         object? UnTypedValue { get; }
         void SetValue(object? value);
@@ -18,9 +17,9 @@ namespace Reactive.Runtime
         void CallEffects();
     }
 
-    internal abstract class ReactiveVarBase : IReactiveVar
+    public abstract class ReactiveVarBase : IReactiveVar
     {
-        private bool allowTriggerEffects = true;
+        protected bool allowTriggerEffects = true;
         protected bool allowTrack = true;
         internal ReactiveDependency Dependency { get; } = new();
 
@@ -40,9 +39,12 @@ namespace Reactive.Runtime
         }
     }
 
-    internal abstract class ReactiveVar<T> : ReactiveVarBase
+    public class ReactiveVar<T> : ReactiveVarBase
     {
         protected T? m_value;
+
+        public ReactiveVar() { }
+        public ReactiveVar(T? value) => m_value = value;
 
         public virtual T? Value
         {
@@ -50,15 +52,20 @@ namespace Reactive.Runtime
             {
                 if (allowTrack)
                     ReactiveAPI.Track(Dependency);
-                return m_value;
+                return ReactiveFields.ReadProjected(this, nameof(Value), m_value);
             }
             set
             {
-                if (EqualityComparer<T?>.Default.Equals(m_value, value))
-                    return;
-
+                ReactiveAPI.RequireWritable();
+                bool changed = !ReactiveEquality<T?>.Same(m_value, value);
+                if (changed && allowTriggerEffects && Dependency.HasBeforeWatchers)
+                {
+                    var change = new PendingChange(this, nameof(Value), value);
+                    change.Add(Dependency);
+                    change.Notify();
+                }
                 m_value = value;
-                CallEffects();
+                if (changed) CallEffects();
             }
         }
 
