@@ -6,16 +6,23 @@ using UnityEngine;
 namespace Reactive.Runtime
 {
     [Serializable]
-    public sealed class ReactiveList<T> : ReactiveCollection, IList<T>, IReadOnlyReactiveList<T>
+    public sealed class ReactiveList<T> : ReactiveListBase<T>
     {
         [SerializeField] private List<T> items;
-        [NonSerialized] private Dictionary<int, Slot<int>> positions;
-        [NonSerialized] private int start, end;
-        private static readonly EqualityComparer<T> Equal = EqualityComparer<T>.Default;
+        protected override List<T> Storage { get => items; set => items = value; }
 
         public ReactiveList() : this(0) { }
         public ReactiveList(int capacity) => items = new List<T>(capacity);
         public ReactiveList(IEnumerable<T> source) => items = new List<T>(source);
+    }
+
+    [Serializable]
+    public abstract class ReactiveListBase<T> : ReactiveCollection, IList<T>, IReadOnlyReactiveList<T>
+    {
+        protected abstract List<T> Storage { get; set; }
+        [NonSerialized] private Dictionary<int, Slot<int>> positions;
+        [NonSerialized] private int start, end;
+        private static readonly EqualityComparer<T> Equal = EqualityComparer<T>.Default;
 
         [NonSerialized] private ReadOnlySignal<(int index, T value)> _added;
         public ReadOnlySignal<(int index, T value)> added => Operation(ref _added);
@@ -65,9 +72,9 @@ namespace Reactive.Runtime
         public ReadOnlySignal<IReadOnlyList<T>> reordered => Operation(ref _reordered);
         public bool Reordered(out IReadOnlyList<T> data) => reordered.TryGet(out data);
 
-        public int Count { get { TrackCount(); return items.Count; } }
+        public int Count { get { TrackCount(); return Storage.Count; } }
         public bool IsReadOnly => false;
-        public int Capacity { get => items.Capacity; set => items.Capacity = value; }
+        public int Capacity { get => Storage.Capacity; set => Storage.Capacity = value; }
         private void Read(int index)
         {
             if (!ReactiveAPI.IsCollecting || ReactiveAPI.CollectingBeforeWatch || index < 0) return;
@@ -76,12 +83,12 @@ namespace Reactive.Runtime
         }
         public T this[int index]
         {
-            get { Read(index); return items[index]; }
+            get { Read(index); return Storage[index]; }
             set
             {
                 ReactiveAPI.RequireWritable();
-                var old = items[index];
-                items[index] = value;
+                var old = Storage[index];
+                Storage[index] = value;
                 if (Equal.Equals(old, value)) return;
                 start = end = index;
                 Notify(HasContent ? changed : _changed, (index, old, value), false);
@@ -92,33 +99,33 @@ namespace Reactive.Runtime
         public bool TryGet(int index, out T value)
         {
             Read(index);
-            bool valid = (uint)index < (uint)items.Count;
-            value = valid ? items[index] : default;
+            bool valid = (uint)index < (uint)Storage.Count;
+            value = valid ? Storage[index] : default;
             return valid;
         }
 
-        public int IndexOf(T item) { TrackEnumeration(); return items.IndexOf(item); }
+        public int IndexOf(T item) { TrackEnumeration(); return Storage.IndexOf(item); }
         public bool Contains(T item) => IndexOf(item) >= 0;
-        public void CopyTo(T[] array, int index) { TrackEnumeration(); items.CopyTo(array, index); }
-        public List<T> ToList() { TrackEnumeration(); return new List<T>(items); }
-        public T[] ToArray() { TrackEnumeration(); return items.ToArray(); }
-        public List<T>.Enumerator GetEnumerator() { TrackEnumeration(); return items.GetEnumerator(); }
+        public void CopyTo(T[] array, int index) { TrackEnumeration(); Storage.CopyTo(array, index); }
+        public List<T> ToList() { TrackEnumeration(); return new List<T>(Storage); }
+        public T[] ToArray() { TrackEnumeration(); return Storage.ToArray(); }
+        public List<T>.Enumerator GetEnumerator() { TrackEnumeration(); return Storage.GetEnumerator(); }
         IEnumerator<T> IEnumerable<T>.GetEnumerator() => GetEnumerator();
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
-        public void Add(T item) => Insert(items.Count, item);
+        public void Add(T item) => Insert(Storage.Count, item);
         public void Insert(int index, T item)
         {
             ReactiveAPI.RequireWritable();
-            items.Insert(index, item);
+            Storage.Insert(index, item);
             start = index;
-            end = items.Count - 1;
+            end = Storage.Count - 1;
             shift = 1;
             Notify(HasContent ? added : _added, (index, item), true);
         }
         public bool Remove(T item)
         {
-            int index = items.IndexOf(item);
+            int index = Storage.IndexOf(item);
             if (index < 0) return false;
             RemoveAt(index);
             return true;
@@ -126,10 +133,10 @@ namespace Reactive.Runtime
         public void RemoveAt(int index)
         {
             ReactiveAPI.RequireWritable();
-            var old = items[index];
-            items.RemoveAt(index);
+            var old = Storage[index];
+            Storage.RemoveAt(index);
             start = index;
-            end = items.Count;
+            end = Storage.Count;
             shift = -1;
             removedItem = old;
             Notify(HasContent ? removed : _removed, (index, old), true);
@@ -137,73 +144,73 @@ namespace Reactive.Runtime
         public void Clear()
         {
             ReactiveAPI.RequireWritable();
-            if (items.Count == 0) return;
-            IReadOnlyList<T> old = HasContent || _cleared?.Observed == true ? items.ToArray() : null;
+            if (Storage.Count == 0) return;
+            IReadOnlyList<T> old = HasContent || _cleared?.Observed == true ? Storage.ToArray() : null;
             start = 0;
-            end = items.Count - 1;
-            items.Clear();
+            end = Storage.Count - 1;
+            Storage.Clear();
             Notify(HasContent ? cleared : _cleared, old, true);
         }
-        public void AddRange(IEnumerable<T> source) => InsertRange(items.Count, source);
+        public void AddRange(IEnumerable<T> source) => InsertRange(Storage.Count, source);
         public void InsertRange(int index, IEnumerable<T> source)
         {
-            if ((uint)index > items.Count) throw new ArgumentOutOfRangeException(nameof(index));
+            if ((uint)index > Storage.Count) throw new ArgumentOutOfRangeException(nameof(index));
             foreach (var item in new List<T>(source)) Insert(index++, item);
         }
         public void RemoveRange(int index, int count)
         {
-            if (index < 0 || count < 0 || index > items.Count - count) throw new ArgumentOutOfRangeException();
+            if (index < 0 || count < 0 || index > Storage.Count - count) throw new ArgumentOutOfRangeException();
             while (count-- > 0) RemoveAt(index);
         }
         public int RemoveAll(Predicate<T> match)
         {
             if (match == null) throw new ArgumentNullException(nameof(match));
             int n = 0;
-            for (int i = items.Count - 1; i >= 0; i--)
-                if (match(items[i])) { RemoveAt(i); n++; }
+            for (int i = Storage.Count - 1; i >= 0; i--)
+                if (match(Storage[i])) { RemoveAt(i); n++; }
             return n;
         }
 
         public void Move(int oldIndex, int newIndex)
         {
             ReactiveAPI.RequireWritable();
-            T item = items[oldIndex];
-            if ((uint)newIndex >= items.Count) throw new ArgumentOutOfRangeException(nameof(newIndex));
+            T item = Storage[oldIndex];
+            if ((uint)newIndex >= Storage.Count) throw new ArgumentOutOfRangeException(nameof(newIndex));
             if (oldIndex == newIndex) return;
-            if (positions != null) previous = items.ToArray();
-            items.RemoveAt(oldIndex);
-            items.Insert(newIndex, item);
+            if (positions != null) previous = Storage.ToArray();
+            Storage.RemoveAt(oldIndex);
+            Storage.Insert(newIndex, item);
             start = Math.Min(oldIndex, newIndex);
             end = Math.Max(oldIndex, newIndex);
             Notify(HasContent ? moved : _moved, (oldIndex, newIndex, item), false);
         }
         public void Sort() => Sort(Comparer<T>.Default);
-        public void Sort(IComparer<T> comparer) => Sort(0, items.Count, comparer);
+        public void Sort(IComparer<T> comparer) => Sort(0, Storage.Count, comparer);
         public void Sort(Comparison<T> comparison) => Sort(Comparer<T>.Create(comparison));
         public void Sort(int index, int count, IComparer<T> comparer)
         {
             ReactiveAPI.RequireWritable();
-            var sorted = new List<T>(items);
+            var sorted = new List<T>(Storage);
             sorted.Sort(index, count, comparer);
             Reorder(sorted);
         }
-        public void Reverse() => Reverse(0, items.Count);
+        public void Reverse() => Reverse(0, Storage.Count);
         public void Reverse(int index, int count)
         {
             ReactiveAPI.RequireWritable();
-            var reversed = new List<T>(items);
+            var reversed = new List<T>(Storage);
             reversed.Reverse(index, count);
             Reorder(reversed);
         }
         private void Reorder(List<T> next)
         {
             int i = 0;
-            while (i < items.Count && Equal.Equals(items[i], next[i])) i++;
-            if (i == items.Count) return;
+            while (i < Storage.Count && Equal.Equals(Storage[i], next[i])) i++;
+            if (i == Storage.Count) return;
             start = i;
-            end = items.Count - 1;
-            var old = items;
-            items = next;
+            end = Storage.Count - 1;
+            var old = Storage;
+            Storage = next;
             previous = old;
             Notify(HasContent ? reordered : _reordered, (IReadOnlyList<T>)old.AsReadOnly(), false);
         }
@@ -225,9 +232,9 @@ namespace Reactive.Runtime
                 {
                     int i = pair.Key;
                     if (i < start || i > end) continue;
-                    if (previous != null && Equal.Equals(previous[i], items[i])) continue;
-                    if (shift == 1 && i < end && Equal.Equals(items[i], items[i+1])) continue;
-                    if (shift == -1 && i < end && Equal.Equals(items[i], i == start ? removedItem : items[i-1])) continue;
+                    if (previous != null && Equal.Equals(previous[i], Storage[i])) continue;
+                    if (shift == 1 && i < end && Equal.Equals(Storage[i], Storage[i+1])) continue;
+                    if (shift == -1 && i < end && Equal.Equals(Storage[i], i == start ? removedItem : Storage[i-1])) continue;
                     pair.Value.Trigger();
                 }
             }
@@ -235,40 +242,40 @@ namespace Reactive.Runtime
         }
 #if UNITY_EDITOR
         [NonSerialized] private List<T> shadow;
-        internal override void Capture() => shadow = new List<T>(items);
+        internal override void Capture() => shadow = new List<T>(Storage);
         internal override void ValidateChanges()
         {
-            var next = items;
+            var next = Storage;
             int first = 0;
             while (first < Math.Min(shadow.Count, next.Count) && Equal.Equals(shadow[first], next[first])) first++;
             if (first == next.Count && first == shadow.Count) return;
-            items = shadow;
+            Storage = shadow;
             if (next.Count == 0) { Clear(); return; }
-            if (next.Count == items.Count)
+            if (next.Count == Storage.Count)
             {
                 int last = next.Count - 1;
-                while (last > first && Equal.Equals(items[last], next[last])) last--;
+                while (last > first && Equal.Equals(Storage[last], next[last])) last--;
                 if (first != last)
                 {
                     foreach (var (from, to) in new[] { (first, last), (last, first) })
                     {
-                        var movedCopy = new List<T>(items);
+                        var movedCopy = new List<T>(Storage);
                         var item = movedCopy[from];
                         movedCopy.RemoveAt(from);
                         movedCopy.Insert(to, item);
                         if (System.Linq.Enumerable.SequenceEqual(movedCopy, next)) { Move(from, to); return; }
                     }
-                    var remaining = new List<T>(items);
+                    var remaining = new List<T>(Storage);
                     if (next.TrueForAll(item => remaining.Remove(item))) { Reorder(next); return; }
                 }
             }
             int suffix = 0;
-            while (suffix < Math.Min(items.Count, next.Count) - first &&
-                Equal.Equals(items[items.Count-1-suffix], next[next.Count-1-suffix])) suffix++;
-            int overlap = Math.Min(items.Count, next.Count) - suffix;
+            while (suffix < Math.Min(Storage.Count, next.Count) - first &&
+                Equal.Equals(Storage[Storage.Count-1-suffix], next[next.Count-1-suffix])) suffix++;
+            int overlap = Math.Min(Storage.Count, next.Count) - suffix;
             for (int i = first; i < overlap; i++) this[i] = next[i];
-            while (items.Count > next.Count) RemoveAt(overlap);
-            while (items.Count < next.Count)
+            while (Storage.Count > next.Count) RemoveAt(overlap);
+            while (Storage.Count < next.Count)
             {
                 Insert(overlap, next[overlap]);
                 overlap++;

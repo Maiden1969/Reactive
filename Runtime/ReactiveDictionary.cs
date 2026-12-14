@@ -6,26 +6,42 @@ using UnityEngine;
 namespace Reactive.Runtime
 {
     [Serializable]
-    public sealed class ReactiveDictionary<K,V> : ReactiveCollection, IDictionary<K,V>, IReadOnlyReactiveDictionary<K,V>, ISerializationCallbackReceiver
+    public sealed class ReactiveDictionary<K,V> : ReactiveDictionaryBase<K,V>
     {
         [Serializable]
-        private struct Entry
+        private struct Entry : IEntry
         {
             public K key;
             public V value;
+            public K Key { get => key; set => key = value; }
+            public V Value { get => value; set => this.value = value; }
         }
         [SerializeField] private List<Entry> entries = new();
+
+        public override void OnBeforeSerialize() => WriteEntries(entries ??= new List<Entry>());
+        public override void OnAfterDeserialize() => ReadEntries(entries);
+
+        public ReactiveDictionary() : base() { }
+        public ReactiveDictionary(int capacity) : base(capacity) { }
+        public ReactiveDictionary(IEqualityComparer<K> comparer) : base(comparer) { }
+        public ReactiveDictionary(int capacity, IEqualityComparer<K> comparer) : base(capacity, comparer) { }
+        public ReactiveDictionary(IEnumerable<KeyValuePair<K,V>> source, IEqualityComparer<K> comparer = null) : base(source, comparer) { }
+    }
+
+    [Serializable]
+    public abstract class ReactiveDictionaryBase<K,V> : ReactiveCollection, IDictionary<K,V>, IReadOnlyReactiveDictionary<K,V>, ISerializationCallbackReceiver
+    {
         [NonSerialized] private Dictionary<K,V> map;
         [NonSerialized] private Dictionary<K, Slot<K>> presence, values;
         [NonSerialized] private ReactiveDependency keys;
         [NonSerialized] private K affected;
         [NonSerialized] private List<K> clearing;
 
-        public ReactiveDictionary() : this(0, null) { }
-        public ReactiveDictionary(int capacity) : this(capacity, null) { }
-        public ReactiveDictionary(IEqualityComparer<K> comparer) : this(0, comparer) { }
-        public ReactiveDictionary(int capacity, IEqualityComparer<K> comparer) => map = new Dictionary<K,V>(capacity, comparer);
-        public ReactiveDictionary(IEnumerable<KeyValuePair<K,V>> source, IEqualityComparer<K> comparer = null) : this(comparer)
+        protected ReactiveDictionaryBase() : this(0, null) { }
+        protected ReactiveDictionaryBase(int capacity) : this(capacity, null) { }
+        protected ReactiveDictionaryBase(IEqualityComparer<K> comparer) : this(0, comparer) { }
+        protected ReactiveDictionaryBase(int capacity, IEqualityComparer<K> comparer) => map = new Dictionary<K,V>(capacity, comparer);
+        protected ReactiveDictionaryBase(IEnumerable<KeyValuePair<K,V>> source, IEqualityComparer<K> comparer = null) : this(comparer)
         {
             if (source == null) throw new ArgumentNullException(nameof(source));
             foreach (var pair in source) map.Add(pair.Key, pair.Value);
@@ -159,33 +175,41 @@ namespace Reactive.Runtime
         IEnumerator<KeyValuePair<K,V>> IEnumerable<KeyValuePair<K,V>>.GetEnumerator() => GetEnumerator();
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
-        public void OnBeforeSerialize()
+        protected interface IEntry
+        {
+            K Key { get; set; }
+            V Value { get; set; }
+        }
+
+        public abstract void OnBeforeSerialize();
+        public abstract void OnAfterDeserialize();
+
+        protected void WriteEntries<E>(List<E> entries) where E : struct, IEntry
         {
             if (map == null) return;
-            entries ??= new List<Entry>();
             var written = new HashSet<K>(Comparer);
             int next = 0;
             for (int i = 0; i < entries.Count; i++)
             {
                 var entry = entries[i];
-                if (entry.key is not null)
+                if (entry.Key is not null)
                 {
-                    if (!map.TryGetValue(entry.key, out var value)) continue;
-                    if (written.Add(entry.key)) entry.value = value;
+                    if (!map.TryGetValue(entry.Key, out var value)) continue;
+                    if (written.Add(entry.Key)) entry.Value = value;
                 }
                 entries[next++] = entry;
             }
             entries.RemoveRange(next, entries.Count - next);
             foreach (var pair in map)
-                if (written.Add(pair.Key)) entries.Add(new Entry { key = pair.Key, value = pair.Value });
+                if (written.Add(pair.Key)) entries.Add(new E { Key = pair.Key, Value = pair.Value });
         }
-        public void OnAfterDeserialize()
+        protected void ReadEntries<E>(List<E> entries) where E : struct, IEntry
         {
             map ??= new Dictionary<K,V>();
             map.Clear();
             if (entries != null)
                 foreach (var row in entries)
-                    if (row.key is not null) map.TryAdd(row.key, row.value);
+                    if (row.Key is not null) map.TryAdd(row.Key, row.Value);
         }
 #if UNITY_EDITOR
         [NonSerialized] private Dictionary<K,V> shadow;

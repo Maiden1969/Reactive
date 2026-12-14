@@ -6,20 +6,33 @@ using UnityEngine;
 namespace Reactive.Runtime
 {
     [Serializable]
-    public sealed class ReactiveHashSet<T> : ReactiveCollection, ISet<T>, IReadOnlyReactiveHashSet<T>, ISerializationCallbackReceiver
+    public sealed class ReactiveHashSet<T> : ReactiveHashSetBase<T>
     {
         [SerializeField] private List<T> items = new();
+        protected override List<T> Storage { get => items; set => items = value; }
+
+        public ReactiveHashSet() : base() { }
+        public ReactiveHashSet(int capacity) : base(capacity) { }
+        public ReactiveHashSet(IEqualityComparer<T> comparer) : base(comparer) { }
+        public ReactiveHashSet(int capacity, IEqualityComparer<T> comparer) : base(capacity, comparer) { }
+        public ReactiveHashSet(IEnumerable<T> source, IEqualityComparer<T> comparer = null) : base(source, comparer) { }
+    }
+
+    [Serializable]
+    public abstract class ReactiveHashSetBase<T> : ReactiveCollection, ISet<T>, IReadOnlyReactiveHashSet<T>, ISerializationCallbackReceiver
+    {
+        protected abstract List<T> Storage { get; set; }
         [NonSerialized] private HashSet<T> set;
         [NonSerialized] private Dictionary<T, Slot<T>> members;
         [NonSerialized] private ReactiveDependency nullMember;
         [NonSerialized] private T affected;
         [NonSerialized] private T[] clearing;
 
-        public ReactiveHashSet() : this(0, null) { }
-        public ReactiveHashSet(int capacity) : this(capacity, null) { }
-        public ReactiveHashSet(IEqualityComparer<T> comparer) : this(0, comparer) { }
-        public ReactiveHashSet(int capacity, IEqualityComparer<T> comparer) => set = new HashSet<T>(capacity, comparer);
-        public ReactiveHashSet(IEnumerable<T> source, IEqualityComparer<T> comparer = null) => set = new HashSet<T>(source, comparer);
+        protected ReactiveHashSetBase() : this(0, null) { }
+        protected ReactiveHashSetBase(int capacity) : this(capacity, null) { }
+        protected ReactiveHashSetBase(IEqualityComparer<T> comparer) : this(0, comparer) { }
+        protected ReactiveHashSetBase(int capacity, IEqualityComparer<T> comparer) => set = new HashSet<T>(capacity, comparer);
+        protected ReactiveHashSetBase(IEnumerable<T> source, IEqualityComparer<T> comparer = null) => set = new HashSet<T>(source, comparer);
 
         [NonSerialized] private ReadOnlySignal<T> _added;
         public ReadOnlySignal<T> added => Operation(ref _added);
@@ -128,17 +141,17 @@ namespace Reactive.Runtime
         public void OnBeforeSerialize()
         {
             if (set == null) return;
-            items ??= new List<T>();
+            Storage ??= new List<T>();
             var written = new HashSet<T>(Comparer);
-            items.RemoveAll(item => !set.Contains(item));
-            foreach (var item in items) written.Add(item);
-            foreach (var item in set) if (written.Add(item)) items.Add(item);
+            Storage.RemoveAll(item => !set.Contains(item));
+            foreach (var item in Storage) written.Add(item);
+            foreach (var item in set) if (written.Add(item)) Storage.Add(item);
         }
         public void OnAfterDeserialize()
         {
             set ??= new HashSet<T>();
             set.Clear();
-            if (items != null) set.UnionWith(items);
+            if (Storage != null) set.UnionWith(Storage);
         }
 #if UNITY_EDITOR
         [NonSerialized] private HashSet<T> shadow;

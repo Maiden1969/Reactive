@@ -1,6 +1,6 @@
 {
     "name": "Reactive.List.Tests",
-    "references": ["Reactive.Runtime"],
+    "references": ["Reactive.Runtime", "Reactive.Editor"],
     "includePlatforms": ["Editor"],
     "optionalUnityReferences": ["TestAssemblies"],
     "autoReferenced": false

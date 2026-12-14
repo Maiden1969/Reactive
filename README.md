@@ -20,7 +20,7 @@ To install from OpenUPM, add this scoped registry under **Edit → Project Setti
 
 In **Window → Package Manager**, choose **Install package by name** and enter `com.poi.reactive`.
 
-To install from GitHub, choose **Install package from git URL** and enter `https://github.com/Maiden1969/Reactive.git#v0.10.0`.
+To install from GitHub, choose **Install package from git URL** and enter `https://github.com/Maiden1969/Reactive.git#v0.11.0`.
 
 ## Watch an expression
 
@@ -168,6 +168,23 @@ All three collections are serializable and use green Inspector labels. Use `[Rea
 - Read operations inside an automatic Watch with `if (items.Added(out var data))` or `if (items.Added(out var index, out var value))`. The shortcut names correspond to the signal names in PascalCase. ReadOnlySignal exposes the current notification without an Emit method. Mutating an object's own fields does not replace a collection entry.
 - Each successful operation notifies a watcher once, even when it tracks multiple affected dependencies. Bulk insertion, removal and set algebra deliver individual operations synchronously. An equal assignment, an unsuccessful removal or a duplicate set insertion emits nothing. Clear reports one shallow snapshot. Move reports both positions and the item. Sort and Reverse report the previous order when the order changes.
 - Inspector edits are inferred from snapshots. Duplicate values and multi-step edits can yield several equivalent operation sequences. A set member replacement emits removal then addition. An empty result is interpreted as Clear. Observers see these edits after Unity applies the changes.
+
+### Polymorphic managed references
+
+Use a reference collection for serializable managed objects when derived fields or shared identities must survive a Unity save. Apply `[SerializeField]` to the collection. The built-in type picker acts on its elements without third-party attributes.
+
+```csharp
+[Serializable] public abstract class Buff { public int strength; }
+[Serializable] public sealed class IceBuff : Buff { public float duration; }
+
+[SerializeField] private ReactiveReferenceList<Buff> buffs = new();
+[SerializeField] private ReactiveReferenceDictionary<string, Buff> byName = new();
+[SerializeField] private ReactiveReferenceHashSet<Buff> active = new();
+```
+
+The dictionary keeps ordinary key serialization. Only its values are managed references. The Inspector offers compatible non-generic serializable classes with a parameterless constructor, including concrete implementations of closed generic bases. Choose None to clear an element. Use ordinary collections for value types and UnityEngine.Object references. Managed reference sharing is limited to one Unity serialization host.
+
+On binding, initialize existing elements explicitly. Watch registration does not emit added for restored items. Handle null slots and changed notifications when replacing a subtype. Back up existing assets before changing field types. A null outer collection or data saved in another layout requires manual migration.
 
 ## Upgrading from 0.9
 

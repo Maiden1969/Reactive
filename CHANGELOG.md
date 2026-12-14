@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0]
+
+- Add ReactiveReferenceList, ReactiveReferenceHashSet and ReactiveReferenceDictionary for polymorphic managed references. Dictionary keys retain ordinary serialization.
+- Include a lightweight Inspector subtype picker with editing, clearing and Undo support. No third-party selector is required.
+- Handle missing collection storage safely in IMGUI and UI Toolkit.
+- Use [SerializeField] on the collection itself. Back up existing assets before changing field types. No automatic migration is included.
+
 ## [0.10.0]
 
 - Introduce serializable ReactiveList, ReactiveDictionary and ReactiveHashSet with green Inspector labels, read-only views, per-position/key/member tracking and read-only operation signals.
