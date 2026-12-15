@@ -257,7 +257,9 @@ namespace Unity.Reactive.CodeGen
                 EmitBoundMethodPointer(il, registration.Callback);
                 il.Emit(OpCodes.Newobj, handlerConstructor);
                 il.Emit(registration.BeforeChange ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
-                il.Emit(OpCodes.Call, bound ? ImportWatchLifetimeMethod(module, "Start") : watch);
+                bool owned = bound && !helper.IsStatic && IsBehaviour(helper.DeclaringType);
+                if (owned) il.Emit(OpCodes.Ldarg_0);
+                il.Emit(OpCodes.Call, bound ? ImportWatchLifetimeMethod(module, owned ? "StartOwned" : "Start") : watch);
                 if (!bound)
                     il.Emit(OpCodes.Pop);
             }

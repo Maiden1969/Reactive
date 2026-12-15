@@ -73,7 +73,7 @@ namespace Reactive.Runtime.Tests
                 }
             });
             Assert.AreEqual(100, model.Hp);
-            ReactiveAPI.Emit(damage, 10f, 2f);
+            damage.Emit(10f, 2f);
             damage.Emit(10f, 2f);
             damage.Emit((10f, 2f));
             Assert.AreEqual(40, model.Hp);
@@ -124,10 +124,10 @@ namespace Reactive.Runtime.Tests
             var b = new Signal<string>();
             var chooseA = new ReactiveVar<bool>(true);
             var results = new List<string>();
-            var stop = ReactiveAPI.WatchSignal(() => chooseA.Value ? a : b, value => results.Add(value));
+            var stop = ReactiveAPI.Watch(() => chooseA.Value ? a : b, () => results.Add((chooseA.Value ? a : b).Value));
             int count = 0;
             var listener = ReactiveAPI.Watch(() => b, () => count++);
-            ReactiveAPI.Emit(a, null);
+            a.Emit(null);
             chooseA.Value = false;
             a.Emit("ignored");
             b.Emit("ok");
@@ -143,7 +143,7 @@ namespace Reactive.Runtime.Tests
         {
             var signal = new Signal();
             var stop = ReactiveAPI.Watch(() => signal, () => throw new InvalidOperationException());
-            Assert.Throws<InvalidOperationException>(() => ReactiveAPI.Emit(signal));
+            Assert.Throws<InvalidOperationException>(() => signal.Emit());
             Assert.IsFalse(signal.IsEmitting);
             stop.Stop();
         }
@@ -164,6 +164,23 @@ namespace Reactive.Runtime.Tests
             hit.Emit("hit");
             Assert.AreEqual(3, calls);
             before.Stop();
+            stop.Stop();
+        }
+
+        [Test]
+        public void NestedFailureRestoresReadOnlyPayload()
+        {
+            var signal = new Signal<int>();
+            ReadOnlySignal<int> view = signal;
+            Assert.IsFalse(typeof(Signal<int>).GetProperty(nameof(signal.Value)).CanWrite);
+            var stop = ReactiveAPI.Watch(signal, value =>
+            {
+                if (value == 2) throw new InvalidOperationException();
+                Assert.Throws<InvalidOperationException>(() => signal.Emit(2));
+                Assert.AreEqual(1, view.Value);
+            });
+            signal.Emit(1);
+            Assert.IsFalse(view.TryGet(out _));
             stop.Stop();
         }
     }

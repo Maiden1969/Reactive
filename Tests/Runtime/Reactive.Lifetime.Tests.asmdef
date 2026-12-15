@@ -1,0 +1,6 @@
+{
+    "name": "Reactive.Lifetime.Tests",
+    "references": ["Reactive.Runtime", "Reactive.Unwoven.Tests"],
+    "optionalUnityReferences": ["TestAssemblies"],
+    "autoReferenced": false
+}

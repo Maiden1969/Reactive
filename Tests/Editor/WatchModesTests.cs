@@ -157,7 +157,7 @@ namespace Reactive.Runtime.Tests
             var model = new Model();
             Assert.That(model.Doubled, Is.Zero);
             var calls = new List<(int, int, int)>();
-            var stop = ReactiveAPI.Watch<int, int>(() => (model.Doubled, model.B), (oldValue, next) =>
+            var stop = ReactiveAPI.Watch(() => (model.Doubled, model.B), (oldValue, next) =>
                 calls.Add((oldValue.Item1, next.Item1, model.Doubled)), beforeChange: true);
             try
             {
@@ -175,7 +175,7 @@ namespace Reactive.Runtime.Tests
             var reads = new List<int>();
             int upcoming = -1;
             var stopAction = ReactiveAPI.Watch(() => { reads.Add(model.H); }, beforeChange: true);
-            var stopTuple = ReactiveAPI.Watch<int, int, int, int, int, int, int, int>(
+            var stopTuple = ReactiveAPI.Watch(
                 () => (model.A, model.B, model.C, model.D, model.E, model.F, model.G, model.H),
                 value => upcoming = value.Item8, beforeChange: true);
             try

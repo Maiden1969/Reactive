@@ -88,21 +88,20 @@ namespace Reactive.Tests
         }
 
         [Test]
-        public void StopAliasesInvokeCancellationOnlyOnce()
+        public void StopAndDisposeInvokeCancellationOnlyOnce()
         {
             int calls = 0;
             StopFunc stop = null;
             stop = new StopFunc(() =>
             {
                 calls++;
-                stop.Kill();
+                stop.Dispose();
                 throw new InvalidOperationException();
             });
 
-            Assert.Throws<InvalidOperationException>(stop.Call);
+            Assert.Throws<InvalidOperationException>(stop.Stop);
             stop.Stop();
-            stop.Call();
-            stop.Kill();
+            stop.Dispose();
             Assert.That(calls, Is.EqualTo(1));
         }
 
@@ -181,11 +180,24 @@ namespace Reactive.Tests
         }
 
         [Test]
+        public void NamedTuplesInferTypesBeyondEightElements()
+        {
+            var model = new Model();
+            var results = new List<(int, int)>();
+            using var stop = ReactiveAPI.Watch(
+                () => (hp: model.A, 2, 3, 4, 5, 6, 7, 8, attack: model.B),
+                (previous, next) => results.Add((previous.hp, next.attack)));
+            model.A = 10;
+            model.B = 20;
+            CollectionAssert.AreEqual(new[] { (0, 0), (10, 20) }, results);
+        }
+
+        [Test]
         public void EightValueWatchUsesGetterDependenciesAndPreservesInitialOldValue()
         {
             var model = new Model { B = 2 };
             var values = new List<(int, int)>();
-            var stop = ReactiveAPI.Watch<int, int, int, int, int, int, int, int>(
+            var stop = ReactiveAPI.Watch(
                 () => (model.A, 0, 0, 0, 0, 0, 0, model.B),
                 (oldValue, newValue) =>
                 {
@@ -202,15 +214,16 @@ namespace Reactive.Tests
         }
 
         [Test]
-        public void LegacyComputedEntryPointsPreserveDirtyMissAndCallerSuppliedGetter()
+        public void ComputedReusesBoundGetterAfterInvalidation()
         {
             var model = new Model();
             const string key = "test";
             Assert.AreEqual(0, ReactiveFields.ReadComputed(model, key, () => model.A));
             Assert.IsTrue(ReactiveFields.TryReadComputed<int>(model, key, out _));
             model.A++;
-            Assert.IsFalse(ReactiveFields.TryReadComputed<int>(model, key, out _));
-            Assert.AreEqual(2, ReactiveFields.ReadComputed(model, key, () => model.A + 1));
+            Assert.IsTrue(ReactiveFields.TryReadComputed<int>(model, key, out var updated));
+            Assert.AreEqual(1, updated);
+            Assert.AreEqual(1, ReactiveFields.ReadComputed(model, key, () => model.A + 1));
         }
     }
 }

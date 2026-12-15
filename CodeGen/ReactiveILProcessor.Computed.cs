@@ -63,8 +63,8 @@ namespace Unity.Reactive.CodeGen
         {
             var module = getter.Module;
             var fields = GetRuntimeType(module, "Reactive.Runtime.ReactiveFields");
-            var tryRead = new GenericInstanceMethod(module.ImportReference(fields.Methods.Single(method => method.Name == "TryReadBoundComputed")));
-            var read = new GenericInstanceMethod(module.ImportReference(fields.Methods.Single(method => method.Name == "ReadBoundComputed")));
+            var tryRead = new GenericInstanceMethod(module.ImportReference(fields.Methods.Single(method => method.Name == "TryReadComputed")));
+            var read = new GenericInstanceMethod(module.ImportReference(fields.Methods.Single(method => method.Name == "ReadComputed")));
             tryRead.GenericArguments.Add(field.FieldType);
             read.GenericArguments.Add(field.FieldType);
 

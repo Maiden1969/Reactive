@@ -88,7 +88,7 @@ namespace Unity.Reactive.CodeGen
                     continue;
                 }
 
-                var observed = isEditor ? null : GetObservationFlag(module, field, ref flags, existingFlags);
+                var observed = GetObservationFlag(module, field, ref flags, existingFlags);
 
                 changed |= AddAccessor(module, field, observed, false, isEditor && MayBeSerialized(field), generated, diagnostics);
                 changed |= AddAccessor(module, field, observed, true, false, generated, diagnostics);
@@ -104,7 +104,11 @@ namespace Unity.Reactive.CodeGen
             }
 
             foreach (var type in types)
+            {
                 changed |= WeaveWatches(type, diagnostics);
+                if (module.Assembly.Name.Name != RuntimeAssembly && IsBehaviour(type))
+                    changed |= WeaveOwner(type);
+            }
 
             return changed;
         }
@@ -199,8 +203,8 @@ namespace Unity.Reactive.CodeGen
                     il.Emit(OpCodes.Ldarg_0);
                 il.Emit(field.IsStatic ? OpCodes.Ldsflda : OpCodes.Ldflda, rawField);
                 il.Emit(field.IsStatic ? OpCodes.Ldarg_0 : OpCodes.Ldarg_1);
-                if (observed != null) il.Emit(OpCodes.Ldsfld, observed);
-                string methodName = observed == null ? "Set" : "SetWoven";
+                il.Emit(OpCodes.Ldsfld, observed);
+                const string methodName = "Set";
                 var set = new GenericInstanceMethod(module.ImportReference(runtimeType.Methods.Single(method => method.Name == methodName)));
                 set.GenericArguments.Add(field.FieldType);
                 il.Emit(OpCodes.Call, set);
@@ -211,6 +215,7 @@ namespace Unity.Reactive.CodeGen
                 il.Emit(OpCodes.Ldtoken, rawField.DeclaringType);
                 il.Emit(OpCodes.Ldarg_0);
                 il.Emit(OpCodes.Ldfld, rawField);
+                il.Emit(OpCodes.Ldsflda, observed);
                 var track = new GenericInstanceMethod(module.ImportReference(
                     runtimeType.Methods.Single(method => method.Name == "TrackSerialized")));
                 track.GenericArguments.Add(field.FieldType);
@@ -220,8 +225,8 @@ namespace Unity.Reactive.CodeGen
             {
                 EmitOwner(il, rawField, field.IsStatic);
                 il.Emit(OpCodes.Ldstr, FieldKey(field));
-                if (observed != null) il.Emit(OpCodes.Ldsflda, observed);
-                string methodName = observed == null ? "Track" : "TrackWoven";
+                il.Emit(OpCodes.Ldsflda, observed);
+                const string methodName = "Track";
                 il.Emit(OpCodes.Call, module.ImportReference(runtimeType.Methods.Single(method => method.Name == methodName)));
                 if (!field.IsStatic)
                     il.Emit(OpCodes.Ldarg_0);

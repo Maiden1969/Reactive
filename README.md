@@ -20,7 +20,7 @@ To install from OpenUPM, add this scoped registry under **Edit → Project Setti
 
 In **Window → Package Manager**, choose **Install package by name** and enter `com.poi.reactive`.
 
-To install from GitHub, choose **Install package from git URL** and enter `https://github.com/Maiden1969/Reactive.git#v0.11.0`.
+To install from GitHub, choose **Install package from git URL** and enter `https://github.com/Maiden1969/Reactive.git#v0.12.0`.
 
 ## Watch an expression
 
@@ -58,7 +58,7 @@ public sealed class PlayerStats : MonoBehaviour
 }
 ```
 
-`Watch` returns a `StopFunc`. Call `Stop()`, `Call()`, or `Kill()` to cancel the subscription. Repeated calls have no effect.
+`Watch` returns a `StopFunc`. Call `Stop()` or `Dispose()` to cancel the subscription. Repeated calls have no effect.
 
 Watch accepts `WatchGetter<T>` for selectors and `WatchHandler`, `WatchHandler<T>`, or `WatchHandler<T1, T2>` for callbacks. Watch uses `WatchHandler<T, T>` to pass the old and new values of a selector. Lambdas and matching method groups are converted to these types automatically. To raise an event that uses its own delegate type, pass a lambda from inside the class that declares the event:
 
@@ -69,11 +69,38 @@ ReactiveAPI.Watch(() => rank, () =>
 });
 ```
 
-Use **Tools → Reactive → Dependency Graph** in the Unity Editor to inspect active subscriptions.
-
 Watchers run synchronously. Reactive does not install a PlayerLoop hook.
 
 As of 0.5.0, existing single-argument callbacks that need the new value after a write should use `(_, newValue) => ...`. To keep receiving the old value before a write, use `(oldValue, _) => ...`.
+
+## Watch lifetimes
+
+In woven MonoBehaviour instance methods, direct calls to Watch automatically stop on destruction of the calling component. This includes instance [Watch] registrations and works alongside [Until]. A callback may be a lambda. A registration made *inside* a lambda, local function, constructor, coroutine, async state machine, static method or plain class needs an explicit owner or Scope.
+
+```csharp
+private void OnEnable()
+{
+    ReactiveAPI.Watch(() => hp, RefreshHP, runImmediately: true)
+        .Bind(this, BindStrategy.Disable);
+}
+```
+
+Bind accepts a MonoBehaviour, GameObject, CancellationToken or Scope. Multiple bindings are additive. The first owner to end permanently stops the subscription. Destroy is the default. Disable stops before user OnDisable code and immediately if the target is already inactive. It requires an instrumented component and throws NotSupportedException if no hook is available. GameObjects share a hidden relay. Binding follows registration, so an initial callback can already have run.
+
+```csharp
+var scope = new Scope().Bind(this);
+scope.Run(() =>
+{
+    ReactiveAPI.Watch(() => hp, RefreshHP);
+    Scope.Current.OnDispose(ReleaseResources);
+});
+// Later, when this group is no longer needed
+scope.Stop();
+```
+
+Run is synchronous. New scopes become children of the current scope. Explicit parent bindings cannot form cycles. Callbacks restore their creation scope, including for nested subscriptions. Additional bindings only control cancellation. Nested watchers live until stopped or their scope ends. They are not replaced on each callback.
+
+StopFunc and Scope expose IsStopped and implement IDisposable. Stop and Dispose are idempotent. Scope stops watches, then children, then runs cleanup in reverse order, logging individual errors. Run on a stopped scope throws ObjectDisposedException. Register, bind and dispose on Unity's main thread. CancellationToken may be cancelled on a worker. It marks the group stopped immediately and schedules main-thread cleanup.
 
 ## Signals
 
@@ -107,15 +134,17 @@ The initial Watch run collects dependencies. A signal is true only inside a watc
 
 ```csharp
 var listener = ReactiveAPI.Watch(onDamage, damage => Debug.Log(damage.rawDamage));
-ReactiveAPI.Emit(onDamage, 10f, 2f);
+onDamage.Emit(10f, 2f);
 onDamage.Emit((10f, 2f));
 onDeath.Emit();
 listener.Stop();
 ```
 
-Use a selector such as `ReactiveAPI.WatchSignal(() => currentPlayer.onDamage, LogDamage)` to follow a reactive receiver. In an automatic Watch, read each signal via its boolean conversion, `IsEmitting`, `Value` or `TryGet` to subscribe. Each synchronous emission is delivered, including repeated identical payloads. Signals have no before-change phase.
+Use a selector such as `ReactiveAPI.Watch(() => currentPlayer.onDamage, () => LogDamage(currentPlayer.onDamage.Value))` to follow a reactive receiver. In an automatic Watch, read each signal via its boolean conversion, `IsEmitting`, `Value` or `TryGet` to subscribe. Each synchronous emission is delivered, including repeated identical payloads. Signals have no before-change phase.
 
 Watch selectors can return a signal directly or as a tuple element, for example `Watch(() => (onDamage, hp), Refresh)`. Each emission triggers the watcher even when hp is unchanged. Old and new values contain the signal reference, with no payload history. A callback-only Watch retains its previous dependencies during an emission so `if (onDamage || hp > 0)` continues to observe hp after the short circuit. Ordinary evaluations refresh dynamic dependencies as usual.
+
+Signal payloads are passed by value. The Value property is read-only. Reference-type payloads still share the same object. Use a delegate with a ref parameter when callers need a result written back.
 
 ### Explicit storage for generated C#
 
@@ -155,7 +184,7 @@ private void Start()
 }
 ```
 
-All three collections are serializable and use green Inspector labels. Use `[Reactive]` on a collection field when a selector should also follow field replacement. Replacing the field switches subscriptions without emitting structural signals. Direct subscriptions to a signal instance stay attached to that instance. To follow replacement use `WatchSignal(() => items.added, handler)`.
+All three collections are serializable and use green Inspector labels. Use `[Reactive]` on a collection field when a selector should also follow field replacement. Replacing the field switches subscriptions without emitting structural signals. Direct subscriptions to a signal instance stay attached to that instance. To follow replacement use `ReactiveAPI.Watch(() => items.added, () => handler(items.added.Value))`.
 
 | Collection | Read-only view | Signals |
 | --- | --- | --- |

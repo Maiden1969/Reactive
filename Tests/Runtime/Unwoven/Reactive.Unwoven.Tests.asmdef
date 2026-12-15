@@ -1,0 +1,5 @@
+{
+    "name": "Reactive.Unwoven.Tests",
+    "optionalUnityReferences": ["TestAssemblies"],
+    "autoReferenced": false
+}

@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.12.0]
+
+- **Breaking:** Use Watch with inferred tuples or a single tuple type argument, instance Emit, Stop or Dispose, and selector Watch for dynamic signals. The legacy ReactiveVar hierarchy, graph debugger and old weaving helpers have been removed. Recompile dependent assemblies.
+- Automatically bind direct instance Watch calls and method annotations to MonoBehaviour destruction in woven assemblies.
+- Add Bind for MonoBehaviour, GameObject, Scope and CancellationToken. Disable stops permanently before user OnDisable logic.
+- Add nested Scope, creation-context inheritance, cleanup callbacks, IsStopped and IDisposable.
+- Keep signal payloads read-only and use typed temporary storage for nested emissions.
+
 ## [0.11.0]
 
 - Add ReactiveReferenceList, ReactiveReferenceHashSet and ReactiveReferenceDictionary for polymorphic managed references. Dictionary keys retain ordinary serialization.
